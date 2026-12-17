@@ -124,7 +124,7 @@ export function UploadZone({
               if (!busy) handleFiles(e.dataTransfer.files);
             }}
             className={cn(
-              "group relative flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed px-8 py-14 text-center transition-all duration-300",
+              "group relative flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-8 py-14 text-center transition-colors",
               dragging
                 ? "border-primary bg-primary/5 scale-[1.01]"
                 : "border-border bg-card/60 hover:border-primary/50 hover:bg-card",
@@ -230,7 +230,7 @@ export function UploadZone({
         </TabsContent>
 
         <TabsContent value="paste">
-          <div className="rounded-3xl border border-border/70 bg-card/60 p-5">
+          <div className="rounded-lg border border-border bg-card p-5">
             <Textarea
               value={pasted}
               onChange={(e) => setPasted(e.target.value)}

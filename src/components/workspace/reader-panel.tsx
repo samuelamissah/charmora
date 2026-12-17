@@ -81,7 +81,7 @@ export function ReaderPanel() {
   const visible = orderedBlocks.slice(windowStart, windowEnd);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border border-border/70 bg-card">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-4 py-3">
         <span className="flex items-center gap-2 font-display text-sm font-semibold">
           <Highlighter className="h-4 w-4 text-primary" />

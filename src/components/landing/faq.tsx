@@ -42,7 +42,7 @@ export function Faq() {
       <div className="container max-w-3xl">
         <div className="text-center">
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-primary">FAQ</p>
-          <h2 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+          <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
             Questions, answered
           </h2>
         </div>

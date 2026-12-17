@@ -17,7 +17,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-secondary/25">
       <div className="mx-auto flex w-full max-w-[1600px]">
         {/* Desktop sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-border/60 bg-background/70 backdrop-blur-xl lg:block">
+        <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-border bg-background lg:block">
           <AppSidebar />
         </aside>
 

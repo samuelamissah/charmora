@@ -66,7 +66,7 @@ export function AudioPlayer() {
   const duration = time.duration || 0;
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-lg shadow-black/[0.03] dark:shadow-black/30">
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
       {/* Header */}
       <div className="flex items-center gap-3 border-b border-border/60 px-5 py-4">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-border bg-secondary font-mono text-[10px] font-semibold uppercase text-foreground">

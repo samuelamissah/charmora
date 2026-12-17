@@ -1,8 +1,8 @@
 {
-  "name": "doc2voice",
+  "name": "chamora",
   "version": "1.0.0",
   "private": true,
-  "description": "Doc2Voice - Free, private, zero-cost document to audiobook converter. 100% local speech synthesis.",
+  "description": "Chamora - A private, local document-to-audio converter.",
   "scripts": {
     "predev": "node scripts/copy-assets.mjs",
     "dev": "next dev",
