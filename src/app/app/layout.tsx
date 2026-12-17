@@ -7,6 +7,7 @@ import { Menu, X } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wordmark";
+import { InstallButton } from "@/components/pwa";
 import { NarrationProvider } from "@/hooks/use-narration";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +29,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 bg-plum text-plum-foreground">
+      <header className="sticky top-0 z-40 bg-plum pt-[env(safe-area-inset-top)] text-plum-foreground">
         <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-10 px-4 sm:px-8">
           <Link href="/" aria-label="Charmora home">
             <Wordmark />
@@ -56,6 +57,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <span className="mr-3 hidden text-xs text-plum-muted lg:inline">
               Files stay in this browser
             </span>
+            <InstallButton className="mr-1" />
             <ThemeToggle className="text-plum-muted hover:bg-white/10 hover:text-plum-foreground" />
             <button
               type="button"

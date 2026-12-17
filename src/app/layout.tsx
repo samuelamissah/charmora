@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ServiceWorkerRegistration } from "@/components/pwa";
 
 const dmSerif = DM_Serif_Display({
   subsets: ["latin"],
@@ -55,6 +56,13 @@ export const metadata: Metadata = {
     type: "website",
   },
   robots: { index: true, follow: true },
+  applicationName: "Charmora",
+  appleWebApp: {
+    capable: true,
+    title: "Charmora",
+    statusBarStyle: "black-translucent",
+  },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
@@ -64,6 +72,7 @@ export const viewport: Viewport = {
   ],
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -76,6 +85,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen font-sans">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
+          <ServiceWorkerRegistration />
           <Toaster
             position="bottom-right"
             toastOptions={{

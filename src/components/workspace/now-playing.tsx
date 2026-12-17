@@ -88,7 +88,7 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
 
           {/* Top bar */}
           <div
-            className="relative flex items-center gap-3 px-4 pb-2 pt-3 sm:px-8 sm:pt-5"
+            className="relative flex items-center gap-3 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:px-8 sm:pt-5"
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
@@ -114,7 +114,7 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
             </button>
           </div>
 
-          <div className="mx-auto grid min-h-0 w-full max-w-[1280px] flex-1 gap-10 px-6 pb-8 sm:px-10 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:gap-20 lg:pb-12 lg:pt-6">
+          <div className="mx-auto grid min-h-0 w-full max-w-[1280px] flex-1 gap-10 px-6 pb-8 sm:px-10 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:gap-20 pb-[calc(env(safe-area-inset-bottom)+2rem)] lg:pb-12 lg:pt-6">
             {/* Cover + controls */}
             <div
               className={cn(

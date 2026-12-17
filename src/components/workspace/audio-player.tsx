@@ -227,6 +227,8 @@ export function AudioPlayer() {
           </div>
         </div>
 
+        {/* Clear the iPhone home indicator when installed */}
+        <div className="h-[env(safe-area-inset-bottom)]" />
         {/* Mobile progress line */}
         <div className="h-[3px] bg-white/10 md:hidden">
           <div className="h-full bg-gold" style={{ width: `${overall * 100}%` }} />
