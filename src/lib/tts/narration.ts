@@ -43,6 +43,11 @@ const READ_AHEAD = 2;
 export class NarrationController {
   private engine: KokoroEngine = getKokoroEngine();
   private audioCtx: AudioContext | null = null;
+  /** Where synthesized audio goes: the speakers, or a media element on phones. */
+  private output: AudioNode | null = null;
+  /** Plays the Web Audio output on phones so it keeps going when the screen locks. */
+  private mediaEl: HTMLAudioElement | null = null;
+  private elapsedInSegment = 0;
   private source: AudioBufferSourceNode | null = null;
   private segments: SpeechSegment[] = [];
   private settings: SynthesisSettings;
@@ -123,6 +128,8 @@ export class NarrationController {
 
   async play(fromIndex?: number) {
     if (this.segments.length === 0) return;
+    // Must happen synchronously inside the user's tap: iOS only unlocks audio there.
+    if (this.settings.engine === "kokoro") this.audioContext();
     if (fromIndex !== undefined) {
       // Jumping somewhere new: drop whatever is paused or playing first,
       // otherwise "resume" below would continue the old sentence.
@@ -134,6 +141,7 @@ export class NarrationController {
 
     if (this.state === "paused" && this.settings.engine === "kokoro") {
       await this.audioCtx?.resume();
+      void this.mediaEl?.play().catch(() => undefined);
       this.restartClock();
       this.setState("playing");
       return;
@@ -163,6 +171,7 @@ export class NarrationController {
       pauseWebSpeech();
     } else {
       void this.audioCtx?.suspend();
+      this.mediaEl?.pause();
       this.accumulateElapsed();
     }
     this.setState("paused");
@@ -194,6 +203,7 @@ export class NarrationController {
     const wasPlaying = this.state === "playing";
     this.haltOutput();
     this.index = target;
+    this.elapsedInSegment = 0;
     this.elapsedBeforeSegment = this.estimateDurationUpTo(target);
     this.callbacks.onSegment?.(target);
     if (wasPlaying) {
@@ -220,12 +230,33 @@ export class NarrationController {
     if (this.state === "paused") this.state = "ready";
   }
 
+  /** Jump by roughly `delta` seconds, landing on the start of a sentence. */
+  seekBySeconds(delta: number) {
+    if (this.segments.length === 0) return;
+    const now = this.estimateDurationUpTo(this.index) + this.elapsedInSegment;
+    const target = Math.max(0, now + delta);
+    let acc = 0;
+    let i = 0;
+    for (; i < this.segments.length; i += 1) {
+      const duration = this.cache.get(i)?.duration ?? this.estimateSegmentDuration(i);
+      if (acc + duration > target) break;
+      acc += duration;
+    }
+    // Going forward should always move at least one sentence.
+    if (delta > 0 && i <= this.index) i = this.index + 1;
+    if (i >= this.segments.length) i = this.segments.length - 1;
+    this.seekTo(i);
+  }
+
   dispose() {
     this.stop();
     this.cache.clear();
     this.inflight.clear();
     void this.audioCtx?.close();
     this.audioCtx = null;
+    this.mediaEl?.pause();
+    this.mediaEl = null;
+    this.output = null;
   }
 
   /* --------------------------- internals --------------------------- */
@@ -271,7 +302,7 @@ export class NarrationController {
     await new Promise<void>((resolve) => {
       const node = ctx.createBufferSource();
       node.buffer = buffer;
-      node.connect(ctx.destination);
+      node.connect(this.output ?? ctx.destination);
       node.onended = () => {
         if (this.source === node) this.source = null;
         resolve();
@@ -347,6 +378,7 @@ export class NarrationController {
   }
 
   private emitProgress(segmentProgress: number, elapsedInSegment: number) {
+    this.elapsedInSegment = elapsedInSegment;
     const currentTime = this.segmentElapsedBase + elapsedInSegment;
     const duration = this.totalDuration();
     this.callbacks.onProgress?.({ currentTime: Math.min(currentTime, duration), duration, segmentProgress });
@@ -395,9 +427,41 @@ export class NarrationController {
   private audioContext(): AudioContext {
     if (!this.audioCtx) {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.audioCtx = new Ctor();
+      const ctx = new Ctor();
+      this.audioCtx = ctx;
+      this.output = ctx.destination;
+
+      // Safari: treat this as media playback (ignores the mute switch, survives locking).
+      const nav = navigator as Navigator & { audioSession?: { type: string } };
+      try {
+        if (nav.audioSession) nav.audioSession.type = "playback";
+      } catch {
+        /* unsupported */
+      }
+
+      // Phones suspend Web Audio when the screen locks unless a media element
+      // is playing, so route the output through an <audio> element there.
+      if (isMobileDevice() && typeof ctx.createMediaStreamDestination === "function") {
+        try {
+          const destination = ctx.createMediaStreamDestination();
+          const el = new Audio();
+          el.setAttribute("playsinline", "");
+          el.srcObject = destination.stream;
+          this.mediaEl = el;
+          this.output = destination;
+        } catch {
+          this.mediaEl = null;
+        }
+      }
     }
     if (this.audioCtx.state === "suspended") void this.audioCtx.resume();
+    if (this.mediaEl?.paused) {
+      this.mediaEl.play().catch(() => {
+        // Element playback refused: fall back to the speakers directly.
+        if (this.audioCtx) this.output = this.audioCtx.destination;
+        this.mediaEl = null;
+      });
+    }
     return this.audioCtx;
   }
 
@@ -490,4 +554,11 @@ export class NarrationController {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** iPhone, iPad (including iPadOS reporting as a Mac) and Android. */
+function isMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }

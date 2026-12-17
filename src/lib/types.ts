@@ -64,6 +64,8 @@ export interface ExtractedDocument {
     title?: string;
     author?: string;
     pageCount?: number;
+    /** Small JPEG data URL: the first PDF page or the EPUB's cover image. */
+    cover?: string;
   };
 }
 
@@ -152,4 +154,19 @@ export interface ReadingProgress {
   updatedAt: number;
   /** 0..1 completion estimate. */
   ratio: number;
+  cover?: string;
+  format?: DocumentFormat;
+}
+
+/** A saved spot in a document. Anchored to the paragraph, so it survives chapter re-selection. */
+export interface Bookmark {
+  id: string;
+  documentId: string;
+  blockId: string;
+  /** Character offset of the sentence inside its paragraph. */
+  offset: number;
+  chapterId: string;
+  /** The bookmarked sentence, for the list. */
+  text: string;
+  createdAt: number;
 }

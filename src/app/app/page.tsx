@@ -43,6 +43,7 @@ export default function LibraryPage() {
               <DocumentCover
                 title={document.metadata.title || document.name.replace(/\.[^.]+$/, "")}
                 format={document.format}
+                image={document.metadata.cover}
                 author={document.metadata.author}
                 size="lg"
               />
@@ -85,7 +86,7 @@ export default function LibraryPage() {
           <ul className="divide-y divide-border border-y border-border">
             {progressEntries.map((entry) => (
               <li key={entry.documentId} className="flex items-center gap-4 py-3 text-sm">
-                <DocumentCover title={entry.documentName.replace(/\.[^.]+$/, "")} format="" size="sm" />
+                <DocumentCover title={entry.documentName.replace(/\.[^.]+$/, "")} format="" image={entry.cover} size="sm" />
                 <span className="min-w-0 flex-1 truncate">{entry.documentName}</span>
                 <span className="hidden w-32 shrink-0 sm:block">
                   <span className="block h-[3px] bg-border">

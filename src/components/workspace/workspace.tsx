@@ -11,6 +11,7 @@ import { VoicePicker } from "./voice-picker";
 import { PlaybackSettings } from "./playback-settings";
 import { ExportPanel } from "./export-panel";
 import { AssistPanel } from "./assist-panel";
+import { FindPanel } from "./find-panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDocumentIngest } from "@/hooks/use-document-ingest";
 import { useMounted } from "@/hooks/use-mounted";
@@ -21,6 +22,7 @@ import { cn, formatBytes, formatDuration } from "@/lib/utils";
 const TABS = [
   { value: "voice", label: "Voice" },
   { value: "chapters", label: "Chapters" },
+  { value: "find", label: "Find" },
   { value: "assist", label: "Assist" },
   { value: "export", label: "Export" },
   { value: "settings", label: "Settings" },
@@ -39,6 +41,21 @@ export function Workspace() {
   const [ocrLang, setOcrLang] = React.useState("eng");
   const [tab, setTab] = React.useState<string>("voice");
   const [panelOpen, setPanelOpen] = React.useState(false);
+
+  // "/" opens the Find tab and focuses the search box, like many reading apps.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      setTab("find");
+      setPanelOpen(true);
+      requestAnimationFrame(() => window.dispatchEvent(new Event("charmora:focus-search")));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const handleClear = React.useCallback(() => {
     setDocument(null, []);
@@ -85,11 +102,13 @@ export function Workspace() {
         <DocumentCover
           title={title}
           format={document.format}
+                image={document.metadata.cover}
           author={document.metadata.author}
           size="lg"
           className="hidden sm:flex"
         />
-        <DocumentCover title={title} format={document.format} size="md" className="sm:hidden" />
+        <DocumentCover title={title} format={document.format}
+                image={document.metadata.cover} size="md" className="sm:hidden" />
         <div className="min-w-0 flex-1">
           <p className="kicker mb-3">
             {document.format.toUpperCase()}
@@ -175,7 +194,7 @@ export function Workspace() {
             aria-expanded={panelOpen}
             className="flex w-full items-center justify-between rounded-md border border-border bg-card px-4 py-3 text-sm lg:hidden"
           >
-            <span>Voice, chapters, AI tools and export</span>
+            <span>Voice, chapters, search, AI and export</span>
             <span className="font-mono text-muted-foreground">{panelOpen ? "−" : "+"}</span>
           </button>
           <Tabs
@@ -198,6 +217,9 @@ export function Workspace() {
             </TabsContent>
             <TabsContent value="chapters">
               <ChapterList />
+            </TabsContent>
+            <TabsContent value="find">
+              <FindPanel />
             </TabsContent>
             <TabsContent value="assist">
               <AssistPanel />

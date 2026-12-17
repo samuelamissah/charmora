@@ -8,6 +8,7 @@
 import type { BlockKind, DocumentBlock } from "@/lib/types";
 import { makeBlock } from "./chapters";
 import { htmlToBlocks } from "./docx";
+import { imageUrlToCover } from "./cover";
 
 export interface EpubProgress {
   (info: { section: number; total: number; title: string; progress: number }): void;
@@ -16,7 +17,7 @@ export interface EpubProgress {
 export interface EpubResult {
   blocks: DocumentBlock[];
   warnings: string[];
-  metadata: { title?: string; author?: string };
+  metadata: { title?: string; author?: string; cover?: string };
   chapterTitles: string[];
 }
 
@@ -30,13 +31,20 @@ export async function extractEpub(
   const book = ePub(data as ArrayBuffer);
   await book.ready;
 
-  const metadata: { title?: string; author?: string } = {};
+  const metadata: { title?: string; author?: string; cover?: string } = {};
   try {
     const meta = await book.loaded.metadata;
     metadata.title = meta?.title || undefined;
     metadata.author = meta?.creator || undefined;
   } catch {
     /* metadata optional */
+  }
+
+  try {
+    const url = await book.coverUrl();
+    if (url) metadata.cover = await imageUrlToCover(url);
+  } catch {
+    /* no cover image */
   }
 
   const items = (book.spine as unknown as { spineItems: EpubSection[] }).spineItems ?? [];

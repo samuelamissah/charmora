@@ -1,10 +1,31 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import { useAppStore } from "@/lib/store/app-store";
 import { NarrationController, type NarrationState } from "@/lib/tts/narration";
 import type { ModelProgress } from "@/lib/tts/engine";
 import type { SpeechSegment } from "@/lib/types";
+
+/** Where to jump: a sentence inside a paragraph (search results, bookmarks) or a chapter. */
+export interface JumpTarget {
+  chapterId: string;
+  blockId?: string;
+  offset?: number;
+}
+
+export type SleepTimer =
+  | { kind: "time"; minutes: number; endsAt: number }
+  | { kind: "chapter"; chapterId: string }
+  /** Time ran out: stop when the current sentence finishes. */
+  | { kind: "sentence"; index: number };
+
+export type SleepOption = number | "chapter" | null;
+
+/** Ask the reader to scroll the current sentence into view. */
+export function revealCurrentSentence() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("charmora:reveal"));
+}
 
 export interface NarrationStatus {
   state: NarrationState;
@@ -14,6 +35,7 @@ export interface NarrationStatus {
   modelProgress: ModelProgress | null;
   synthesis: { done: number; total: number } | null;
   engineReady: boolean;
+  sleep: SleepTimer | null;
 }
 
 export interface NarrationActions {
@@ -26,6 +48,12 @@ export interface NarrationActions {
   seekTo: (index: number) => void;
   /** Start reading at a chapter, selecting it first if it isn't queued. */
   playChapter: (chapterId: string) => void;
+  /** Go to a sentence or chapter, queueing its chapter if needed. */
+  jumpTo: (target: JumpTarget, options?: { play?: boolean }) => void;
+  skipSeconds: (delta: number) => void;
+  nextChapter: () => void;
+  previousChapter: () => void;
+  setSleepTimer: (option: SleepOption) => void;
   loadModel: () => Promise<void>;
   controller: NarrationController;
 }
@@ -100,8 +128,8 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
     controller.setSettings(settings);
   }, [controller, settings]);
 
-  // Where to start when the segment list next changes (set by playChapter).
-  const pendingStart = React.useRef<{ chapterId: string } | null>(null);
+  // Where to start when the segment list next changes (set by jumpTo).
+  const pendingStart = React.useRef<(JumpTarget & { play: boolean }) | null>(null);
   const loadedDocId = React.useRef<string | undefined>(undefined);
 
   React.useEffect(() => {
@@ -111,8 +139,8 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
     pendingStart.current = null;
 
     if (pending) {
-      start = Math.max(0, segments.findIndex((s) => s.chapterId === pending.chapterId));
-      autoplay = true;
+      start = Math.max(0, findTarget(segments, pending));
+      autoplay = pending.play;
     } else if (documentId && loadedDocId.current !== documentId) {
       // A different document was opened: pick up where the reader left off.
       const saved = useAppStore.getState().readingProgress[documentId];
@@ -124,6 +152,7 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
     setSynthesis(null);
     setTime({ currentTime: 0, duration: 0, segmentProgress: 0 });
     if (autoplay && segments.length) void controller.play(start);
+    if (pending) requestAnimationFrame(revealCurrentSentence);
   }, [controller, segments, documentId]);
 
   // Persist reading position locally (throttled via the segment index).
@@ -137,6 +166,8 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
       chapterId: segments[currentIndex]?.chapterId ?? "root",
       updatedAt: Date.now(),
       ratio: Math.min(1, currentIndex / total),
+      cover: useAppStore.getState().document?.metadata.cover,
+      format: useAppStore.getState().document?.format,
     });
   }, [currentIndex, documentId, documentName, segments, saveProgress]);
 
@@ -150,19 +181,99 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
   const skipBackward = React.useCallback(() => controller.skipBackward(), [controller]);
   const seekTo = React.useCallback((index: number) => controller.seekTo(index), [controller]);
   const loadModel = React.useCallback(() => controller.ensureModel(), [controller]);
-  const playChapter = React.useCallback(
-    (chapterId: string) => {
-      const index = controller.getSegments().findIndex((s) => s.chapterId === chapterId);
+  const jumpTo = React.useCallback(
+    (target: JumpTarget, options: { play?: boolean } = {}) => {
+      const index = findTarget(controller.getSegments(), target);
       if (index >= 0) {
-        void controller.play(index);
+        if (options.play && controller.getState() !== "playing") void controller.play(index);
+        else controller.seekTo(index);
+        requestAnimationFrame(revealCurrentSentence);
         return;
       }
-      const { selectedChapterIds, setSelectedChapters } = useAppStore.getState();
-      pendingStart.current = { chapterId };
-      setSelectedChapters([...selectedChapterIds, chapterId]);
+      // The chapter isn't queued: queue it (in document order), then jump once segments rebuild.
+      const { document, selectedChapterIds, setSelectedChapters } = useAppStore.getState();
+      if (!document || !document.chapters.some((c) => c.id === target.chapterId)) return;
+      const order = new Map(document.chapters.map((c, i) => [c.id, i]));
+      const ids = [...selectedChapterIds, target.chapterId].sort(
+        (a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0),
+      );
+      pendingStart.current = { ...target, play: Boolean(options.play) };
+      setSelectedChapters(ids);
     },
     [controller],
   );
+  const playChapter = React.useCallback(
+    (chapterId: string) => jumpTo({ chapterId }, { play: true }),
+    [jumpTo],
+  );
+  const skipSeconds = React.useCallback((delta: number) => controller.seekBySeconds(delta), [controller]);
+  const nextChapter = React.useCallback(() => {
+    const segs = controller.getSegments();
+    const index = controller.getIndex();
+    const chapter = segs[index]?.chapterId;
+    let i = index;
+    while (i < segs.length && segs[i].chapterId === chapter) i += 1;
+    if (i < segs.length) {
+      controller.seekTo(i);
+      requestAnimationFrame(revealCurrentSentence);
+    }
+  }, [controller]);
+  const previousChapter = React.useCallback(() => {
+    const segs = controller.getSegments();
+    const index = controller.getIndex();
+    if (!segs.length) return;
+    const startOf = (at: number) => {
+      let i = at;
+      while (i > 0 && segs[i - 1].chapterId === segs[at].chapterId) i -= 1;
+      return i;
+    };
+    const start = startOf(index);
+    // Like a music player: first press restarts the chapter, a second goes back one.
+    const target = index - start > 2 || start === 0 ? start : startOf(start - 1);
+    controller.seekTo(target);
+    requestAnimationFrame(revealCurrentSentence);
+  }, [controller]);
+
+  // Sleep timer
+  const [sleep, setSleep] = React.useState<SleepTimer | null>(null);
+  const setSleepTimer = React.useCallback(
+    (option: SleepOption) => {
+      if (option === null) setSleep(null);
+      else if (option === "chapter") {
+        const chapterId = controller.getSegments()[controller.getIndex()]?.chapterId;
+        if (chapterId) setSleep({ kind: "chapter", chapterId });
+      } else setSleep({ kind: "time", minutes: option, endsAt: Date.now() + option * 60_000 });
+    },
+    [controller],
+  );
+
+  React.useEffect(() => {
+    if (sleep?.kind !== "time") return;
+    const timer = setInterval(() => {
+      if (Date.now() >= sleep.endsAt) setSleep({ kind: "sentence", index: controller.getIndex() });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [sleep, controller]);
+
+  React.useEffect(() => {
+    if (!sleep || sleep.kind === "time") return;
+    const reached =
+      sleep.kind === "sentence"
+        ? currentIndex !== sleep.index
+        : segments[currentIndex] && segments[currentIndex].chapterId !== sleep.chapterId;
+    if (!reached) return;
+    // Stop at the start of the next sentence, so pressing play resumes cleanly there.
+    controller.pause();
+    controller.seekTo(currentIndex);
+    setSleep(null);
+    toast("Sleep timer ended", { description: "Press play to carry on from here." });
+  }, [sleep, currentIndex, segments, controller]);
+
+  // Stop the timer if playback stops by other means at the end of the document.
+  React.useEffect(() => {
+    if (state === "ready" && sleep && currentIndex >= segments.length - 1) setSleep(null);
+  }, [state, sleep, currentIndex, segments.length]);
+
   const toggle = React.useCallback(() => {
     if (controller.getState() === "playing") controller.pause();
     else void controller.play();
@@ -179,8 +290,9 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
       modelProgress,
       synthesis,
       engineReady,
+      sleep,
     }),
-    [state, statusMessage, currentIndex, segments, modelProgress, synthesis, engineReady],
+    [state, statusMessage, currentIndex, segments, modelProgress, synthesis, engineReady, sleep],
   );
   const actions = React.useMemo<NarrationActions>(
     () => ({
@@ -192,11 +304,21 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
       skipBackward,
       seekTo,
       playChapter,
+      jumpTo,
+      skipSeconds,
+      nextChapter,
+      previousChapter,
+      setSleepTimer,
       loadModel,
       controller,
     }),
     [
       playChapter,
+      jumpTo,
+      skipSeconds,
+      nextChapter,
+      previousChapter,
+      setSleepTimer,
       play,
       pause,
       toggle,
@@ -242,4 +364,19 @@ export function useNarration(): NarrationValue {
     ...useNarrationStatus(),
     time: useNarrationTime(),
   };
+}
+
+/** Index of the segment matching a jump target, or -1 if its chapter isn't queued. */
+function findTarget(segments: SpeechSegment[], target: JumpTarget): number {
+  if (target.blockId) {
+    let best = -1;
+    for (let i = 0; i < segments.length; i += 1) {
+      const s = segments[i];
+      if (s.blockId !== target.blockId) continue;
+      if (best === -1 || s.offset <= (target.offset ?? 0)) best = i;
+      if (s.offset > (target.offset ?? 0)) break;
+    }
+    if (best >= 0) return best;
+  }
+  return segments.findIndex((s) => s.chapterId === target.chapterId);
 }

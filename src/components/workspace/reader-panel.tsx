@@ -20,6 +20,12 @@ export function ReaderPanel() {
   const [size, setSize] = React.useState(1);
   const activeRef = React.useRef<HTMLElement | null>(null);
 
+  const bookmarkList = useAppStore((s) => (s.document ? s.bookmarks[s.document.id] : undefined));
+  const bookmarked = React.useMemo(
+    () => new Set((bookmarkList ?? []).map((b) => `${b.blockId}:${b.offset}`)),
+    [bookmarkList],
+  );
+
   const blockById = React.useMemo(() => {
     const map = new Map<string, DocumentBlock>();
     document?.blocks.forEach((b) => map.set(b.id, b));
@@ -85,6 +91,24 @@ export function ReaderPanel() {
       window.removeEventListener("keydown", onKey);
     };
   }, []);
+
+  // Search results, bookmarks and chapter jumps ask for the sentence to be shown.
+  const [revealToken, setRevealToken] = React.useState(0);
+  React.useEffect(() => {
+    const onReveal = () => setRevealToken((t) => t + 1);
+    window.addEventListener("charmora:reveal", onReveal);
+    return () => window.removeEventListener("charmora:reveal", onReveal);
+  }, []);
+  React.useEffect(() => {
+    if (!revealToken) return;
+    manualScrollUntil.current = 0;
+    // Wait a beat: a far jump re-windows the paragraphs before the target exists.
+    const timer = setTimeout(
+      () => activeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      80,
+    );
+    return () => clearTimeout(timer);
+  }, [revealToken]);
 
   // Keep the spoken sentence in view while playing, but only if it has left
   // the comfortable middle of the screen.
@@ -163,6 +187,7 @@ export function ReaderPanel() {
               isActiveBlock={isActive}
               currentSegment={currentSegment}
               onSeek={seekTo}
+              bookmarked={bookmarked}
             />
           );
           const ref = isActive ? (el: HTMLElement | null) => void (activeRef.current = el) : undefined;
@@ -235,12 +260,14 @@ function BlockText({
   isActiveBlock,
   currentSegment,
   onSeek,
+  bookmarked,
 }: {
   block: DocumentBlock;
   segments: SpeechSegment[];
   isActiveBlock: boolean;
   currentSegment: SpeechSegment | undefined;
   onSeek: (index: number) => void;
+  bookmarked: Set<string>;
 }) {
   if (segments.length === 0) return <>{block.text}</>;
 
@@ -267,7 +294,10 @@ function BlockText({
               className={cn(
                 "cursor-pointer rounded-[2px] transition-colors duration-150 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring",
                 isCurrent ? "reading-mark text-foreground" : "hover:bg-accent",
+                bookmarked.has(`${segment.blockId}:${segment.offset}`) &&
+                  "underline decoration-gold decoration-2 underline-offset-[5px]",
               )}
+              title={bookmarked.has(`${segment.blockId}:${segment.offset}`) ? "Bookmarked" : undefined}
             >
               {segment.text}
             </span>

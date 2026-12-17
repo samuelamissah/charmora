@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type {
+  Bookmark,
   ExtractedDocument,
   HistoryItem,
   ReadingProgress,
@@ -32,6 +33,7 @@ interface AppState {
   settings: SynthesisSettings;
   history: HistoryItem[];
   readingProgress: Record<string, ReadingProgress>;
+  bookmarks: Record<string, Bookmark[]>;
   /** Chapters of the current document that are queued for narration/export. */
   selectedChapterIds: string[];
   /** In-memory snapshot used to undo AI cleanup or "listen to summary". */
@@ -52,6 +54,8 @@ interface AppState {
   clearHistory: () => void;
   saveProgress: (progress: ReadingProgress) => void;
   getProgress: (documentId: string) => ReadingProgress | undefined;
+  addBookmark: (bookmark: Omit<Bookmark, "id" | "createdAt">) => Bookmark;
+  removeBookmark: (documentId: string, id: string) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -63,6 +67,7 @@ export const useAppStore = create<AppState>()(
       settings: DEFAULT_SETTINGS,
       history: [],
       readingProgress: {},
+      bookmarks: {},
       selectedChapterIds: [],
       undoSnapshot: null,
 
@@ -127,8 +132,33 @@ export const useAppStore = create<AppState>()(
       clearHistory: () => set({ history: [] }),
 
       saveProgress: (progress) =>
+        set((state) => {
+          const next = { ...state.readingProgress, [progress.documentId]: progress };
+          // Keep the 40 most recent documents; covers make entries a few KB each.
+          const entries = Object.values(next).sort((a, b) => b.updatedAt - a.updatedAt);
+          if (entries.length > 40) {
+            for (const old of entries.slice(40)) delete next[old.documentId];
+          }
+          return { readingProgress: next };
+        }),
+
+      addBookmark: (bookmark) => {
+        const full: Bookmark = { ...bookmark, id: uid("bm"), createdAt: Date.now() };
         set((state) => ({
-          readingProgress: { ...state.readingProgress, [progress.documentId]: progress },
+          bookmarks: {
+            ...state.bookmarks,
+            [bookmark.documentId]: [...(state.bookmarks[bookmark.documentId] ?? []), full],
+          },
+        }));
+        return full;
+      },
+
+      removeBookmark: (documentId, id) =>
+        set((state) => ({
+          bookmarks: {
+            ...state.bookmarks,
+            [documentId]: (state.bookmarks[documentId] ?? []).filter((b) => b.id !== id),
+          },
         })),
 
       getProgress: (documentId) => get().readingProgress[documentId],
@@ -140,6 +170,7 @@ export const useAppStore = create<AppState>()(
         settings: state.settings,
         history: state.history.map(({ objectUrl: _objectUrl, ...rest }) => rest),
         readingProgress: state.readingProgress,
+        bookmarks: state.bookmarks,
         document:
           state.document && state.document.characterCount <= PERSIST_TEXT_LIMIT
             ? state.document

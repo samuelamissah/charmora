@@ -57,7 +57,10 @@ export function PlaybackSettings() {
       </Setting>
 
       <div className="border-t border-border pt-4 text-xs text-muted-foreground">
-        <p>Keyboard: Space plays or pauses, ← and → move one sentence.</p>
+        <p className="leading-relaxed">
+          Keyboard: Space plays or pauses · J and L skip 15 seconds · ← → move a sentence · Shift ← → change
+          chapter · / searches.
+        </p>
         {dirty && (
           <button
             type="button"

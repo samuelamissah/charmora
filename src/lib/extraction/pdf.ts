@@ -15,6 +15,7 @@ import type { BlockKind, DocumentBlock } from "@/lib/types";
 import { makeBlock } from "./chapters";
 import { normalizeWhitespace } from "./segment";
 import { ocrImage } from "./ocr";
+import { canvasToCover } from "./cover";
 
 export interface PdfProgress {
   (info: { page: number; total: number; phase: "text" | "ocr"; progress: number }): void;
@@ -25,7 +26,7 @@ export interface PdfResult {
   pageCount: number;
   usedOcr: boolean;
   warnings: string[];
-  metadata: { title?: string; author?: string };
+  metadata: { title?: string; author?: string; cover?: string };
 }
 
 const OCR_TEXT_THRESHOLD = 12; // chars per page below which we assume a scan
@@ -167,9 +168,10 @@ export async function extractPdf(
     /* metadata optional */
   }
 
+  const cover = await renderCover(doc).catch(() => undefined);
   await doc.destroy();
 
-  return { blocks, pageCount, usedOcr, warnings, metadata: { title, author } };
+  return { blocks, pageCount, usedOcr, warnings, metadata: { title, author, cover } };
 
   async function ocrPage(page: PDFPageProxy, lang: string): Promise<DocumentBlock[]> {
     const viewport = page.getViewport({ scale: 2 });
@@ -184,6 +186,23 @@ export async function extractPdf(
     const text = await ocrImage(canvas, lang);
     return splitIntoBlocks(text, page.pageNumber);
   }
+}
+
+/** Renders page 1 small, to use as the document's cover. */
+async function renderCover(doc: { getPage(n: number): Promise<PDFPageProxy> }): Promise<string | undefined> {
+  const page = await doc.getPage(1);
+  const base = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: Math.min(2, 420 / base.width) });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.floor(viewport.width);
+  canvas.height = Math.floor(viewport.height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return undefined;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport, canvas } as never).promise;
+  page.cleanup();
+  return canvasToCover(canvas);
 }
 
 function splitIntoBlocks(text: string, page: number): DocumentBlock[] {

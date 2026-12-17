@@ -12,7 +12,10 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-const DEFAULT_MODEL = "llama-3.3-70b-versatile";
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
+/** Tried in order if the configured model has been retired. Groq retires models often. */
+const FALLBACK_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
+const MODELS_URL = "https://api.groq.com/openai/v1/models";
 
 /** Hard caps on what one request may carry. The client chunks below these. */
 const MAX_CLEANUP_CHARS = 6_000;
@@ -21,8 +24,30 @@ const MAX_SUMMARY_CHARS = 14_000;
 
 type Task = "cleanup" | "notes" | "summary";
 
+/** The model actually in use; replaced if Groq says the configured one is gone. */
+let resolvedModel: string | null = null;
+
 function model() {
-  return process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL;
+  return resolvedModel ?? (process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL);
+}
+
+async function pickAvailableModel(key: string): Promise<string | null> {
+  try {
+    const response = await fetch(MODELS_URL, { headers: { Authorization: `Bearer ${key}` } });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { data?: { id: string; active?: boolean }[] };
+    const available = new Set((data.data ?? []).filter((m) => m.active !== false).map((m) => m.id));
+    return FALLBACK_MODELS.find((id) => available.has(id) && id !== model()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reasoning models think before answering; keep that short and out of the reply. */
+function modelOptions(id: string): Record<string, unknown> {
+  if (id.startsWith("openai/gpt-oss")) return { reasoning_effort: "low", include_reasoning: false };
+  if (id.startsWith("qwen/")) return { reasoning_format: "hidden" };
+  return {};
 }
 
 export async function GET() {
@@ -160,11 +185,17 @@ class GroqError extends Error {
   }
 }
 
-async function groq(key: string, payload: Record<string, unknown>): Promise<string> {
+async function groq(key: string, payload: Record<string, unknown>, retried = false): Promise<string> {
+  const id = model();
+  const body: Record<string, unknown> = { model: id, ...modelOptions(id), ...payload };
+  // Reasoning tokens count toward max_tokens, so leave room for them.
+  if (typeof body.max_tokens === "number" && Object.keys(modelOptions(id)).length) {
+    body.max_tokens = (body.max_tokens as number) + 1_500;
+  }
   const response = await fetch(GROQ_URL, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: model(), ...payload }),
+    body: JSON.stringify(body),
   });
 
   if (response.status === 429) {
@@ -183,6 +214,15 @@ async function groq(key: string, payload: Record<string, unknown>): Promise<stri
     } catch {
       /* ignore */
     }
+    // Model retired or not available to this key: switch to one that is, once.
+    if (response.status === 404 && !retried) {
+      const replacement = await pickAvailableModel(key);
+      if (replacement) {
+        console.warn(`[ai] Groq model "${id}" unavailable; switching to "${replacement}".`);
+        resolvedModel = replacement;
+        return groq(key, payload, true);
+      }
+    }
     const status = response.status === 401 ? 503 : 502;
     const message =
       response.status === 401
@@ -192,7 +232,8 @@ async function groq(key: string, payload: Record<string, unknown>): Promise<stri
   }
 
   const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content !== "string") throw new GroqError("Groq returned an empty response.", 502);
-  return content;
+  const raw = data?.choices?.[0]?.message?.content;
+  if (typeof raw !== "string" || !raw.trim()) throw new GroqError("Groq returned an empty response.", 502);
+  // Some models still inline their thinking; never pass it on.
+  return raw.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
