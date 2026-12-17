@@ -1,13 +1,34 @@
 import type { Metadata, Viewport } from "next";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Newsreader } from "next/font/google";
 import { Toaster } from "sonner";
 
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  style: ["normal", "italic"],
+  variable: "--font-newsreader",
+  display: "swap",
+});
+const plex = IBM_Plex_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-plex",
+  display: "swap",
+});
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: {
-    default: "Chamora — Document audio, made simple",
+    default: "Chamora: listen to your documents",
     template: "%s · Chamora",
   },
   description:
@@ -23,7 +44,7 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "Chamora" }],
   openGraph: {
-    title: "Chamora — Document audio, made simple",
+    title: "Chamora: listen to your documents",
     description: "Listen to your documents privately, right in your browser.",
     type: "website",
   },
@@ -32,8 +53,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f4ed" },
-    { media: "(prefers-color-scheme: dark)", color: "#201d19" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f1e8" },
+    { media: "(prefers-color-scheme: dark)", color: "#151311" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -41,7 +62,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${newsreader.variable} ${plex.variable} ${plexMono.variable}`}
+    >
       <body className="min-h-screen font-sans">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
@@ -50,7 +75,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             toastOptions={{
               classNames: {
                 toast:
-                  "group rounded-xl border border-border bg-card text-card-foreground shadow-lg",
+                  "group rounded border border-border bg-card font-sans text-card-foreground shadow-md",
               },
             }}
           />

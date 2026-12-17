@@ -1,22 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, Download, FileAudio, Info, Loader2, Split, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useNarrationActions } from "@/hooks/use-narration";
-import { createAudioExporter, downloadAudio } from "@/lib/tts/encoder";
+import { createAudioExporter, downloadAudio, type AudioExporter } from "@/lib/tts/encoder";
 import { useAppStore } from "@/lib/store/app-store";
 import { voiceLabel } from "@/lib/tts/voices";
 import { cn, formatBytes, formatDuration, slugify } from "@/lib/utils";
@@ -27,9 +17,10 @@ interface ExportResult {
   filename: string;
   size: number;
   duration: number;
-  format: ExportFormat;
   blob: Blob;
 }
+
+const CANCELLED = "Export cancelled";
 
 export function ExportPanel() {
   const { controller } = useNarrationActions();
@@ -39,292 +30,250 @@ export function ExportPanel() {
   const addHistory = useAppStore((s) => s.addHistory);
 
   const [format, setFormat] = React.useState<ExportFormat>("mp3");
-  const [kbps, setKbps] = React.useState("128");
+  const [kbps, setKbps] = React.useState(128);
   const [splitByChapter, setSplitByChapter] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
-  const [progress, setProgress] = React.useState(0);
+  const [progress, setProgress] = React.useState({ done: 0, total: 0, label: "" });
   const [result, setResult] = React.useState<ExportResult | null>(null);
-  const cancelRef = React.useRef<{ cancel: () => void } | null>(null);
+  const exporterRef = React.useRef<AudioExporter | null>(null);
+  const cancelledRef = React.useRef(false);
 
-  const estimate = controller.totalDuration();
   const isKokoro = settings.engine === "kokoro";
+  const chapterCount = React.useMemo(() => new Set(segments.map((s) => s.chapterId)).size, [segments]);
+  const estimate = React.useMemo(() => controller.totalDuration(), [controller, segments, settings.speed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const baseName = React.useMemo(
     () => slugify(document?.name.replace(/\.[^.]+$/, "") ?? "audiobook") || "audiobook",
     [document],
   );
 
-  const runExport = React.useCallback(
-    async (from: number, to: number, suffix: string) => {
-      const sampleRate = 24000;
-      const exporter = createAudioExporter({
-        format,
-        sampleRate,
-        kbps: Number(kbps),
-        gapSeconds: settings.gap,
-      });
-      cancelRef.current = exporter;
-
-      const span = Math.max(1, to - from);
+  const runRange = React.useCallback(
+    async (from: number, to: number, label: string, doneBefore: number, total: number) => {
+      const exporter = createAudioExporter({ format, sampleRate: 24000, kbps, gapSeconds: settings.gap });
+      exporterRef.current = exporter;
       let done = 0;
       for await (const chunk of controller.synthesizeRange(from, to)) {
         exporter.addChunk(chunk.samples);
         controller.evict(chunk.index);
         done += 1;
-        setProgress(Math.round((done / span) * 100));
+        setProgress({ done: doneBefore + done, total, label });
       }
-
-      const { blob, duration } = await exporter.finish();
-      const filename = `${baseName}${suffix}.${format}`;
-      return { blob, duration, filename };
+      if (cancelledRef.current) {
+        exporter.cancel();
+        throw new Error(CANCELLED);
+      }
+      if (done < to - from) {
+        // The generator stops early when playback starts; don't save a cut-off file.
+        exporter.cancel();
+        throw new Error("Playback started during the export, so it stopped. Pause playback and try again.");
+      }
+      return exporter.finish();
     },
-    [baseName, controller, format, kbps, settings.gap],
+    [controller, format, kbps, settings.gap],
   );
 
   const handleExport = React.useCallback(async () => {
     if (!document || segments.length === 0) return;
     if (!isKokoro) {
-      toast.error("Export requires the Neural engine", {
-        description: "System voices cannot be recorded to a file. Switch to Neural in the Voice panel.",
+      toast.error("Switch to the Neural voice to export", {
+        description: "System voices play through your OS and can't be recorded to a file.",
       });
       return;
     }
+    cancelledRef.current = false;
     setExporting(true);
     setResult(null);
-    setProgress(0);
+    setProgress({ done: 0, total: segments.length, label: "Preparing" });
     controller.stop();
+
+    const record = (blob: Blob, duration: number, name: string) =>
+      addHistory({
+        documentId: document.id,
+        documentName: name,
+        format: document.format,
+        exportFormat: format,
+        voiceId: settings.voiceId,
+        voiceName: voiceLabel(settings.voiceId),
+        size: blob.size,
+        duration,
+        objectUrl: URL.createObjectURL(blob),
+      });
 
     try {
       await controller.ensureModel();
 
       if (splitByChapter) {
-        // Chapters are contiguous in the segment list, so we can export each
-        // as an independent index range and stream it straight to a file.
-        const ranges = new Map<string, { from: number; to: number }>();
+        const ranges: { chapterId: string; from: number; to: number }[] = [];
         segments.forEach((segment, index) => {
-          const existing = ranges.get(segment.chapterId);
-          if (existing) existing.to = index + 1;
-          else ranges.set(segment.chapterId, { from: index, to: index + 1 });
+          const last = ranges[ranges.length - 1];
+          if (last && last.chapterId === segment.chapterId) last.to = index + 1;
+          else ranges.push({ chapterId: segment.chapterId, from: index, to: index + 1 });
         });
 
-        let chapterNo = 0;
-        for (const [chapterId, range] of ranges) {
-          chapterNo += 1;
-          const chapter = document.chapters.find((c) => c.id === chapterId);
-          const suffix = ` - ${String(chapterNo).padStart(2, "0")} ${slugify(chapter?.title ?? "part")}`;
-          const out = await runExport(range.from, range.to, suffix);
-          downloadAudio(out.blob, out.filename);
-          addHistory({
-            documentId: document.id,
-            documentName: `${document.name} · ${chapter?.title ?? "part"}`,
-            format: document.format,
-            exportFormat: format,
-            voiceId: settings.voiceId,
-            voiceName: voiceLabel(settings.voiceId),
-            size: out.blob.size,
-            duration: out.duration,
-            objectUrl: URL.createObjectURL(out.blob),
-          });
+        for (let n = 0; n < ranges.length; n += 1) {
+          const range = ranges[n];
+          const title = document.chapters.find((c) => c.id === range.chapterId)?.title ?? `Part ${n + 1}`;
+          const out = await runRange(range.from, range.to, title, range.from, segments.length);
+          const filename = `${baseName} - ${String(n + 1).padStart(2, "0")} ${slugify(title)}.${format}`;
+          downloadAudio(out.blob, filename);
+          record(out.blob, out.duration, `${document.name} · ${title}`);
         }
-        toast.success("All chapters exported", { description: `${chapterNo} files downloaded.` });
+        toast.success(`${ranges.length} chapter files saved`);
       } else {
-        const out = await runExport(0, segments.length, "");
-        downloadAudio(out.blob, out.filename);
-        setResult({
-          filename: out.filename,
-          size: out.blob.size,
-          duration: out.duration,
-          format,
-          blob: out.blob,
-        });
-        addHistory({
-          documentId: document.id,
-          documentName: document.name,
-          format: document.format,
-          exportFormat: format,
-          voiceId: settings.voiceId,
-          voiceName: voiceLabel(settings.voiceId),
-          size: out.blob.size,
-          duration: out.duration,
-          objectUrl: URL.createObjectURL(out.blob),
-        });
-        toast.success("Audiobook ready", {
-          description: `${out.filename} · ${formatBytes(out.blob.size)}`,
-        });
+        const out = await runRange(0, segments.length, "Whole document", 0, segments.length);
+        const filename = `${baseName}.${format}`;
+        downloadAudio(out.blob, filename);
+        setResult({ filename, size: out.blob.size, duration: out.duration, blob: out.blob });
+        record(out.blob, out.duration, document.name);
+        toast.success("Audiobook saved", { description: `${filename} · ${formatBytes(out.blob.size)}` });
       }
-      setProgress(100);
     } catch (error) {
       const message = (error as Error).message;
-      if (message !== "Export cancelled" && message !== "cancelled") {
-        toast.error("Export failed", { description: message });
-      }
+      if (message !== CANCELLED) toast.error("Export failed", { description: message });
     } finally {
       setExporting(false);
-      cancelRef.current = null;
+      exporterRef.current = null;
     }
-  }, [
-    addHistory,
-    controller,
-    document,
-    format,
-    isKokoro,
-    runExport,
-    segments,
-    settings,
-    splitByChapter,
-  ]);
+  }, [addHistory, baseName, controller, document, format, isKokoro, runRange, segments, settings.voiceId, splitByChapter]);
+
+  const cancel = () => {
+    cancelledRef.current = true;
+    exporterRef.current?.cancel();
+    // Bumps the controller's token so synthesis stops instead of running on.
+    controller.stop();
+  };
 
   if (!document) return null;
 
+  const percent = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  // Rough size: MP3 is bitrate × time, WAV is 16-bit mono at 24 kHz.
+  const sizeGuess = format === "mp3" ? (kbps * 1000 * estimate) / 8 : estimate * 24000 * 2;
+
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <FileAudio className="h-4 w-4 text-primary" />
-          Export audiobook
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Format */}
-        <div className="grid grid-cols-2 gap-2">
+    <div className="space-y-6">
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        Render the queued chapters to an audio file you can keep. It&apos;s made on this device, so a long book takes a
+        while. You can keep reading or switch tabs meanwhile.
+      </p>
+
+      <fieldset>
+        <legend className="mb-2 text-[13px] font-medium">Format</legend>
+        <div className="grid grid-cols-2 border border-input text-[13px]">
           {(
             [
-              { id: "mp3", title: "MP3", hint: "Small, universal" },
-              { id: "wav", title: "WAV", hint: "Lossless, large" },
+              { id: "mp3", title: "MP3", hint: "Small, plays anywhere" },
+              { id: "wav", title: "WAV", hint: "Lossless, about 10× larger" },
             ] as const
           ).map((option) => (
             <button
               key={option.id}
               type="button"
+              disabled={exporting}
+              aria-pressed={format === option.id}
               onClick={() => setFormat(option.id)}
               className={cn(
-                "rounded-xl border px-3 py-2.5 text-left transition-all",
-                format === option.id
-                  ? "border-primary/50 bg-primary/[0.07]"
-                  : "border-border/60 hover:border-primary/30",
+                "px-3 py-2 text-left transition-colors first:border-r first:border-input",
+                format === option.id ? "bg-foreground text-background" : "hover:bg-accent",
               )}
             >
-              <span className="block font-display text-sm font-semibold">{option.title}</span>
-              <span className="block text-xs text-muted-foreground">{option.hint}</span>
+              <span className="block font-medium">{option.title}</span>
+              <span className={cn("block text-[11px]", format === option.id ? "opacity-70" : "text-muted-foreground")}>
+                {option.hint}
+              </span>
             </button>
           ))}
         </div>
+      </fieldset>
 
-        {format === "mp3" && (
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] text-muted-foreground">Quality</span>
-            <Select value={kbps} onValueChange={setKbps}>
-              <SelectTrigger className="h-9 w-[140px] text-[13px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="96">96 kbps</SelectItem>
-                <SelectItem value="128">128 kbps</SelectItem>
-                <SelectItem value="192">192 kbps</SelectItem>
-                <SelectItem value="256">256 kbps</SelectItem>
-              </SelectContent>
-            </Select>
+      {format === "mp3" && (
+        <fieldset>
+          <legend className="mb-2 text-[13px] font-medium">Quality</legend>
+          <div className="flex gap-4 text-[13px]">
+            {[64, 96, 128, 192].map((rate) => (
+              <label key={rate} className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="radio"
+                  name="kbps"
+                  checked={kbps === rate}
+                  disabled={exporting}
+                  onChange={() => setKbps(rate)}
+                  className="accent-[hsl(var(--primary))]"
+                />
+                {rate}
+                <span className="text-muted-foreground">kbps</span>
+              </label>
+            ))}
           </div>
-        )}
+          <p className="mt-1.5 text-xs text-muted-foreground">96 kbps is plenty for speech.</p>
+        </fieldset>
+      )}
 
-        <button
-          type="button"
-          onClick={() => setSplitByChapter((v) => !v)}
-          className={cn(
-            "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors",
-            splitByChapter ? "border-primary/50 bg-primary/[0.06]" : "border-border/60",
-          )}
-        >
-          <span
-            className={cn(
-              "grid h-5 w-5 shrink-0 place-items-center rounded-md border",
-              splitByChapter ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40",
-            )}
-          >
-            {splitByChapter && <CheckCircle2 className="h-3.5 w-3.5" />}
+      <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
+        <input
+          type="checkbox"
+          checked={splitByChapter}
+          disabled={exporting || chapterCount < 2}
+          onChange={(e) => setSplitByChapter(e.target.checked)}
+          className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
+        />
+        <span>
+          One file per chapter
+          <span className="block text-xs text-muted-foreground">
+            {chapterCount < 2 ? "Only one chapter is queued." : `${chapterCount} files. Easier to skip around in a long book.`}
           </span>
-          <span className="flex-1">
-            <span className="flex items-center gap-1.5 text-[13px] font-medium">
-              <Split className="h-3.5 w-3.5" /> Split into chapter files
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Best for very long books — one downloadable file per chapter.
-            </span>
-          </span>
-        </button>
+        </span>
+      </label>
 
-        {/* Info */}
-        <div className="flex items-start gap-2 rounded-xl bg-secondary/60 px-3 py-2.5 text-xs text-muted-foreground">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <p>
-            {segments.length.toLocaleString()} sentences · ~{formatDuration(estimate)} of audio ·{" "}
-            {voiceLabel(settings.voiceId)} at {settings.speed.toFixed(2)}×.
-            {!isKokoro && " Switch to the Neural engine to enable export."}
-          </p>
+      <dl className="grid grid-cols-3 border-y border-border py-3 text-xs">
+        <div>
+          <dt className="text-muted-foreground">Length</dt>
+          <dd className="mt-0.5 font-mono tabular-nums">~{formatDuration(estimate)}</dd>
         </div>
+        <div>
+          <dt className="text-muted-foreground">File size</dt>
+          <dd className="mt-0.5 font-mono tabular-nums">~{formatBytes(sizeGuess)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Voice</dt>
+          <dd className="mt-0.5 truncate">{voiceLabel(settings.voiceId)}</dd>
+        </div>
+      </dl>
 
-        {/* Progress */}
-        {exporting && (
-          <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/[0.05] p-3">
-            <div className="flex items-center gap-2 text-sm">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <span className="font-medium">Synthesising & encoding…</span>
-              <span className="ml-auto font-mono text-xs">{progress}%</span>
-            </div>
-            <Progress value={progress} className="h-1.5" />
-            <p className="text-xs text-muted-foreground">
-              You can keep this tab in the background. Long documents stream in sections.
-            </p>
+      {!isKokoro && (
+        <p className="text-xs text-primary">Exports need the Neural engine. Switch it on in the Voice tab.</p>
+      )}
+
+      {exporting ? (
+        <div className="space-y-2" role="status">
+          <div className="flex items-baseline justify-between text-[13px]">
+            <span className="truncate">{progress.label}</span>
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
+              {progress.done.toLocaleString()} / {progress.total.toLocaleString()} sentences
+            </span>
           </div>
-        )}
-
-        {result && !exporting && (
-          <div className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] p-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium">{result.filename}</p>
-              <p className="text-xs text-muted-foreground">
-                {formatBytes(result.size)} · {formatDuration(result.duration)} · {result.format.toUpperCase()}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => downloadAudio(result.blob, result.filename)}
-            >
-              <Download className="h-3.5 w-3.5" />
-              Save
-            </Button>
-          </div>
-        )}
-
-        <div className="flex gap-2">
-          <Button
-            className="flex-1"
-            loading={exporting}
-            disabled={segments.length === 0}
-            onClick={handleExport}
-          >
-            {!exporting && <Download />}
-            {exporting ? "Generating…" : `Create & download ${format.toUpperCase()}`}
+          <Progress value={percent} className="h-1" />
+          <Button variant="outline" size="sm" className="w-full" onClick={cancel}>
+            Cancel export
           </Button>
-          {exporting && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                cancelRef.current?.cancel();
-                setExporting(false);
-              }}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
         </div>
+      ) : (
+        <Button className="w-full" disabled={segments.length === 0 || !isKokoro} onClick={handleExport}>
+          Make {format.toUpperCase()}
+          {splitByChapter && chapterCount > 1 ? ` files (${chapterCount})` : ""}
+        </Button>
+      )}
 
-        <Badge variant="secondary" className="w-full justify-center py-1.5 font-normal">
-          Generated locally · no uploads · no charge
-        </Badge>
-      </CardContent>
-    </Card>
+      {result && !exporting && (
+        <p className="text-[13px]">
+          Saved <span className="font-medium">{result.filename}</span>{" "}
+          <span className="text-muted-foreground">
+            ({formatBytes(result.size)}, {formatDuration(result.duration)}).
+          </span>{" "}
+          <button type="button" className="link" onClick={() => downloadAudio(result.blob, result.filename)}>
+            Download again
+          </button>
+        </p>
+      )}
+    </div>
   );
 }

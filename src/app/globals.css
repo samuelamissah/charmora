@@ -4,58 +4,56 @@
 
 @layer base {
   :root {
-    --font-sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif;
-    --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-    --font-mono: Consolas, "Liberation Mono", monospace;
+    /* Real fonts are injected by next/font in layout.tsx; these are fallbacks. */
+    --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+    --font-display: var(--font-newsreader), "Iowan Old Style", Georgia, serif;
+    --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 
-    --background: 42 32% 96%;
-    --foreground: 26 16% 17%;
-    --card: 42 36% 99%;
-    --card-foreground: 26 16% 17%;
-    --popover: 42 36% 99%;
-    --popover-foreground: 26 16% 17%;
-    --primary: 15 48% 39%;
-    --primary-foreground: 42 36% 99%;
-    --secondary: 39 22% 91%;
-    --secondary-foreground: 26 16% 17%;
-    --muted: 39 22% 91%;
-    --muted-foreground: 27 8% 44%;
-    --accent: 17 35% 91%;
-    --accent-foreground: 15 48% 30%;
-    --destructive: 0 64% 45%;
+    /* Paper and ink, with one vermilion accent used sparingly. */
+    --background: 40 30% 95%;
+    --foreground: 30 12% 11%;
+    --card: 40 40% 98%;
+    --card-foreground: 30 12% 11%;
+    --popover: 40 40% 98%;
+    --popover-foreground: 30 12% 11%;
+    --primary: 11 68% 42%;
+    --primary-foreground: 40 40% 98%;
+    --secondary: 38 22% 89%;
+    --secondary-foreground: 30 12% 11%;
+    --muted: 38 22% 89%;
+    --muted-foreground: 30 7% 38%;
+    --accent: 38 24% 90%;
+    --accent-foreground: 30 12% 11%;
+    --destructive: 0 64% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 35 17% 83%;
-    --input: 35 17% 83%;
-    --ring: 15 48% 39%;
-    --radius: 0.55rem;
-
-    --surface-1: 42 36% 99%;
-    --surface-2: 40 28% 94%;
+    --border: 35 14% 80%;
+    --input: 35 14% 76%;
+    --ring: 11 68% 42%;
+    --radius: 0.3rem;
+    --highlight: 44 90% 70%;
   }
 
   .dark {
-    --background: 27 12% 11%;
-    --foreground: 40 25% 92%;
-    --card: 27 12% 14%;
-    --card-foreground: 40 25% 92%;
-    --popover: 27 12% 14%;
-    --popover-foreground: 40 25% 92%;
-    --primary: 16 52% 62%;
-    --primary-foreground: 25 18% 10%;
-    --secondary: 27 10% 20%;
-    --secondary-foreground: 40 25% 92%;
-    --muted: 27 10% 20%;
-    --muted-foreground: 35 10% 67%;
-    --accent: 16 23% 24%;
-    --accent-foreground: 18 47% 83%;
-    --destructive: 0 58% 55%;
+    --background: 30 8% 8%;
+    --foreground: 38 22% 90%;
+    --card: 30 7% 11%;
+    --card-foreground: 38 22% 90%;
+    --popover: 30 7% 12%;
+    --popover-foreground: 38 22% 90%;
+    --primary: 14 78% 60%;
+    --primary-foreground: 30 10% 8%;
+    --secondary: 30 6% 17%;
+    --secondary-foreground: 38 22% 90%;
+    --muted: 30 6% 17%;
+    --muted-foreground: 35 8% 62%;
+    --accent: 30 6% 16%;
+    --accent-foreground: 38 22% 90%;
+    --destructive: 0 62% 56%;
     --destructive-foreground: 0 0% 100%;
-    --border: 28 10% 27%;
-    --input: 28 10% 27%;
-    --ring: 16 52% 62%;
-
-    --surface-1: 27 12% 14%;
-    --surface-2: 27 12% 11%;
+    --border: 30 6% 22%;
+    --input: 30 6% 28%;
+    --ring: 14 78% 60%;
+    --highlight: 40 70% 32%;
   }
 
   * {
@@ -69,8 +67,6 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-feature-settings: "cv11", "ss01";
-    font-variation-settings: "opsz" 32;
     text-rendering: optimizeLegibility;
   }
 
@@ -103,18 +99,27 @@
 }
 
 @layer components {
-  .glass {
-    background: hsl(var(--background) / 0.97);
+  /* Small label above a section or field. */
+  .kicker {
+    @apply text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground;
   }
 
-  .hairline {
-    box-shadow: inset 0 0 0 1px hsl(var(--border));
+  /* Prose links: underlined, not pill buttons. */
+  .link {
+    @apply underline decoration-border decoration-1 underline-offset-[3px] transition-colors hover:decoration-current;
   }
 
   .skeleton {
     position: relative;
     overflow: hidden;
     background: hsl(var(--muted));
+  }
+
+  /* The sentence currently being read. */
+  .reading-mark {
+    background: hsl(var(--highlight) / 0.55);
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
   }
 }
 

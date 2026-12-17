@@ -124,6 +124,9 @@ export class NarrationController {
   async play(fromIndex?: number) {
     if (this.segments.length === 0) return;
     if (fromIndex !== undefined) {
+      // Jumping somewhere new: drop whatever is paused or playing first,
+      // otherwise "resume" below would continue the old sentence.
+      if (this.state === "paused" || this.state === "playing") this.haltOutput();
       this.index = Math.min(Math.max(0, fromIndex), this.segments.length - 1);
       this.elapsedBeforeSegment = this.estimateDurationUpTo(this.index);
       this.callbacks.onSegment?.(this.index);
@@ -186,12 +189,10 @@ export class NarrationController {
   }
 
   seekTo(index: number) {
+    if (this.segments.length === 0) return;
     const target = Math.min(Math.max(0, index), this.segments.length - 1);
     const wasPlaying = this.state === "playing";
-    this.token += 1;
-    this.source?.stop();
-    this.source = null;
-    cancelWebSpeech();
+    this.haltOutput();
     this.index = target;
     this.elapsedBeforeSegment = this.estimateDurationUpTo(target);
     this.callbacks.onSegment?.(target);
@@ -202,6 +203,21 @@ export class NarrationController {
     } else {
       this.setState("ready");
     }
+  }
+
+  /** Silence current output and un-pause the audio backends, keeping the position. */
+  private haltOutput() {
+    this.token += 1;
+    try {
+      this.source?.stop();
+    } catch {
+      /* already stopped */
+    }
+    this.source = null;
+    cancelWebSpeech();
+    resumeWebSpeech();
+    if (this.audioCtx?.state === "suspended") void this.audioCtx.resume();
+    if (this.state === "paused") this.state = "ready";
   }
 
   dispose() {

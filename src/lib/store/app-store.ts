@@ -10,6 +10,8 @@ import type {
   SynthesisSettings,
 } from "@/lib/types";
 import { DEFAULT_VOICE_ID } from "@/lib/tts/voices";
+import { buildSegments } from "@/lib/extraction/segment";
+import { selectChapters as sliceChapters } from "@/lib/extraction/chapters";
 import { uid } from "@/lib/utils";
 
 /** Max characters of document text we are willing to persist to localStorage. */
@@ -30,10 +32,19 @@ interface AppState {
   settings: SynthesisSettings;
   history: HistoryItem[];
   readingProgress: Record<string, ReadingProgress>;
+  /** Chapters of the current document that are queued for narration/export. */
+  selectedChapterIds: string[];
+  /** In-memory snapshot used to undo AI cleanup or "listen to summary". */
+  undoSnapshot: { label: string; document: ExtractedDocument; selectedChapterIds: string[] } | null;
 
   setHydrated: (value: boolean) => void;
   setDocument: (doc: ExtractedDocument | null, segments: SpeechSegment[]) => void;
   setSegments: (segments: SpeechSegment[]) => void;
+  /** Select a subset of chapters and rebuild the speech segments for them. */
+  setSelectedChapters: (ids: string[]) => void;
+  /** Swap in a new version of the document, remembering the old one for undo. */
+  replaceDocument: (doc: ExtractedDocument, label: string, selectedIds?: string[]) => void;
+  undoReplace: () => void;
   setSettings: (patch: Partial<SynthesisSettings>) => void;
   resetSettings: () => void;
   addHistory: (item: Omit<HistoryItem, "id" | "createdAt">) => HistoryItem;
@@ -52,20 +63,53 @@ export const useAppStore = create<AppState>()(
       settings: DEFAULT_SETTINGS,
       history: [],
       readingProgress: {},
+      selectedChapterIds: [],
+      undoSnapshot: null,
 
       setHydrated: (value) => set({ hydrated: value }),
 
       setDocument: (document, segments) =>
-        set((state) => {
-          const persistDoc = document && document.characterCount <= PERSIST_TEXT_LIMIT ? document : null;
-          if (document && !persistDoc) {
-            // Document too large to persist safely; keep it in memory only.
-            return { document, segments };
-          }
-          return { document, segments };
+        set({
+          document,
+          segments,
+          selectedChapterIds: document ? document.chapters.map((c) => c.id) : [],
+          undoSnapshot: null,
         }),
 
       setSegments: (segments) => set({ segments }),
+
+      setSelectedChapters: (ids) => {
+        const doc = get().document;
+        if (!doc) return;
+        const { blocks, chapters } = sliceChapters(doc.blocks, doc.chapters, new Set(ids));
+        set({ selectedChapterIds: ids, segments: buildSegments(blocks, chapters) });
+      },
+
+      replaceDocument: (doc, label, selectedIds) => {
+        const { document: previous, selectedChapterIds } = get();
+        const known = new Set(doc.chapters.map((c) => c.id));
+        const ids = (selectedIds ?? doc.chapters.map((c) => c.id)).filter((id) => known.has(id));
+        const { blocks, chapters } = sliceChapters(doc.blocks, doc.chapters, new Set(ids));
+        set({
+          document: doc,
+          selectedChapterIds: ids,
+          segments: buildSegments(blocks, chapters),
+          undoSnapshot: previous ? { label, document: previous, selectedChapterIds } : null,
+        });
+      },
+
+      undoReplace: () => {
+        const snapshot = get().undoSnapshot;
+        if (!snapshot) return;
+        const { document: doc, selectedChapterIds: ids } = snapshot;
+        const { blocks, chapters } = sliceChapters(doc.blocks, doc.chapters, new Set(ids));
+        set({
+          document: doc,
+          selectedChapterIds: ids,
+          segments: buildSegments(blocks, chapters),
+          undoSnapshot: null,
+        });
+      },
 
       setSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
 
@@ -104,8 +148,17 @@ export const useAppStore = create<AppState>()(
           state.document && state.document.characterCount <= PERSIST_TEXT_LIMIT
             ? state.segments
             : [],
+        selectedChapterIds:
+          state.document && state.document.characterCount <= PERSIST_TEXT_LIMIT
+            ? state.selectedChapterIds
+            : [],
       }),
       onRehydrateStorage: () => (state) => {
+        // Older saves have no selection: derive it from the persisted segments.
+        if (state?.document && (!state.selectedChapterIds || state.selectedChapterIds.length === 0)) {
+          const ids = Array.from(new Set(state.segments.map((s) => s.chapterId)));
+          state.selectedChapterIds = ids.length ? ids : state.document.chapters.map((c) => c.id);
+        }
         state?.setHydrated(true);
       },
     },

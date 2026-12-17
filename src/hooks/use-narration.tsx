@@ -24,6 +24,8 @@ export interface NarrationActions {
   skipForward: () => void;
   skipBackward: () => void;
   seekTo: (index: number) => void;
+  /** Start reading at a chapter, selecting it first if it isn't queued. */
+  playChapter: (chapterId: string) => void;
   loadModel: () => Promise<void>;
   controller: NarrationController;
 }
@@ -90,11 +92,31 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
     controller.setSettings(settings);
   }, [controller, settings]);
 
+  // Where to start when the segment list next changes (set by playChapter).
+  const pendingStart = React.useRef<{ chapterId: string } | null>(null);
+  const loadedDocId = React.useRef<string | undefined>(undefined);
+
   React.useEffect(() => {
-    controller.setSegments(segments, 0);
+    let start = 0;
+    let autoplay = false;
+    const pending = pendingStart.current;
+    pendingStart.current = null;
+
+    if (pending) {
+      start = Math.max(0, segments.findIndex((s) => s.chapterId === pending.chapterId));
+      autoplay = true;
+    } else if (documentId && loadedDocId.current !== documentId) {
+      // A different document was opened: pick up where the reader left off.
+      const saved = useAppStore.getState().readingProgress[documentId];
+      if (saved && saved.segmentIndex < segments.length) start = saved.segmentIndex;
+    }
+    loadedDocId.current = documentId;
+
+    controller.setSegments(segments, start);
     setSynthesis(null);
     setTime({ currentTime: 0, duration: 0, segmentProgress: 0 });
-  }, [controller, segments]);
+    if (autoplay && segments.length) void controller.play(start);
+  }, [controller, segments, documentId]);
 
   // Persist reading position locally (throttled via the segment index).
   React.useEffect(() => {
@@ -120,6 +142,19 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
   const skipBackward = React.useCallback(() => controller.skipBackward(), [controller]);
   const seekTo = React.useCallback((index: number) => controller.seekTo(index), [controller]);
   const loadModel = React.useCallback(() => controller.ensureModel(), [controller]);
+  const playChapter = React.useCallback(
+    (chapterId: string) => {
+      const index = controller.getSegments().findIndex((s) => s.chapterId === chapterId);
+      if (index >= 0) {
+        void controller.play(index);
+        return;
+      }
+      const { selectedChapterIds, setSelectedChapters } = useAppStore.getState();
+      pendingStart.current = { chapterId };
+      setSelectedChapters([...selectedChapterIds, chapterId]);
+    },
+    [controller],
+  );
   const toggle = React.useCallback(() => {
     if (controller.getState() === "playing") controller.pause();
     else void controller.play();
@@ -148,10 +183,12 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
       skipForward,
       skipBackward,
       seekTo,
+      playChapter,
       loadModel,
       controller,
     }),
     [
+      playChapter,
       play,
       pause,
       toggle,

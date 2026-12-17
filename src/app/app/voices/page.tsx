@@ -1,76 +1,40 @@
 "use client";
 
-import * as React from "react";
-import { Globe2, Mic2, Users } from "lucide-react";
-
 import { VoicePicker } from "@/components/workspace/voice-picker";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { KOKORO_LANGUAGES, KOKORO_VOICE_OPTIONS } from "@/lib/tts/voices";
 
 export default function VoicesPage() {
-  const female = KOKORO_VOICE_OPTIONS.filter((v) => v.gender === "female").length;
-  const male = KOKORO_VOICE_OPTIONS.filter((v) => v.gender === "male").length;
-
-  const stats = [
-    { label: "Neural voices", value: KOKORO_VOICE_OPTIONS.length, icon: Mic2 },
-    { label: "Languages", value: KOKORO_LANGUAGES.length, icon: Globe2 },
-    { label: "Female", value: female, icon: Users },
-    { label: "Male", value: male, icon: Users },
-  ];
-
   return (
-    <div className="space-y-6">
-      <div className="rounded-lg border border-border bg-card p-7 sm:p-9">
-        <div className="max-w-2xl">
-          <p className="mb-3 text-sm text-primary">Voice library</p>
-          <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-            Find a voice that fits
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Kokoro-82M ships a rich set of British, American, Spanish, French, Hindi, Italian,
-            Portuguese, Japanese and Mandarin voices. Preview any of them instantly — the model is
-            downloaded once and then runs entirely offline on your device.
-          </p>
-        </div>
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="max-w-md">
+        <h1 className="font-display text-4xl font-medium tracking-tight">Voices</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
+          {KOKORO_VOICE_OPTIONS.length} neural voices across {KOKORO_LANGUAGES.length} languages, from the open-source
+          Kokoro model. Press play next to any name to hear it, and click the name to make it your reading voice.
+        </p>
+
+        <h2 className="kicker mb-2 mt-10">Languages</h2>
+        <p className="text-sm leading-relaxed">{KOKORO_LANGUAGES.map((l) => l.label).join(", ")}.</p>
+
+        <h2 className="kicker mb-2 mt-10">A few notes</h2>
+        <ul className="space-y-3 text-sm leading-relaxed text-muted-foreground">
+          <li>
+            The voices marked <span className="text-primary">recommended</span> sound the most natural. Start with
+            one of those.
+          </li>
+          <li>Pick a voice that matches the document&apos;s language. An English voice reading French sounds odd.</li>
+          <li>
+            The first preview downloads the model (about 80 MB). After that, voices work offline.
+          </li>
+          <li>
+            <span className="text-foreground">System</span> voices come with your operating system. They start
+            instantly but sound flatter, and they can&apos;t be exported.
+          </li>
+        </ul>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map(({ label, value, icon: Icon }) => (
-          <Card key={label}>
-            <CardContent className="flex items-center gap-4 p-5">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent text-primary">
-                <Icon className="h-5 w-5" />
-              </span>
-              <div>
-                <p className="font-display text-2xl font-extrabold tracking-tight">{value}</p>
-                <p className="text-xs text-muted-foreground">{label}</p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+      <div>
         <VoicePicker />
-
-        <Card className="h-fit">
-          <CardContent className="space-y-4 p-5">
-            <p className="font-display text-sm font-semibold">Languages available</p>
-            <div className="flex flex-wrap gap-2">
-              {KOKORO_LANGUAGES.map((l) => (
-                <Badge key={l.lang} variant="secondary" className="font-normal">
-                  {l.label}
-                </Badge>
-              ))}
-            </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Need an instant fallback with zero download? Switch the engine toggle to{" "}
-              <span className="font-medium text-foreground">System</span> to use the voices already
-              installed on your operating system.
-            </p>
-          </CardContent>
-        </Card>
       </div>
     </div>
   );

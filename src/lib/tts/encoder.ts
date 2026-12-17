@@ -40,6 +40,8 @@ export function createAudioExporter(options: ExporterOptions): AudioExporter {
     resolveFinish = resolve;
     rejectFinish = reject;
   });
+  // A cancel before finish() is called would otherwise surface as an unhandled rejection.
+  done.catch(() => {});
 
   worker.addEventListener("message", (event: MessageEvent) => {
     const data = event.data;
