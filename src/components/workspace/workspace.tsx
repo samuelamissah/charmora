@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDocumentIngest } from "@/hooks/use-document-ingest";
-import { useNarration } from "@/hooks/use-narration";
+import { useNarrationActions } from "@/hooks/use-narration";
 import { useAppStore } from "@/lib/store/app-store";
 import { buildSegments } from "@/lib/extraction/segment";
 import { selectChapters } from "@/lib/extraction/chapters";
@@ -36,7 +36,7 @@ export function Workspace() {
   const setDocument = useAppStore((s) => s.setDocument);
   const setSegments = useAppStore((s) => s.setSegments);
   const { ingestFile, ingestText, stage, busy } = useDocumentIngest();
-  const { play, seekTo } = useNarration();
+  const { play, seekTo } = useNarrationActions();
 
   const [ocrLang, setOcrLang] = React.useState("eng");
   const [selected, setSelected] = React.useState<Set<string>>(new Set());

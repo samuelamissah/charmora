@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useNarration } from "@/hooks/use-narration";
+import { useNarrationActions } from "@/hooks/use-narration";
 import { createAudioExporter, downloadAudio } from "@/lib/tts/encoder";
 import { useAppStore } from "@/lib/store/app-store";
 import { voiceLabel } from "@/lib/tts/voices";
@@ -32,7 +32,7 @@ interface ExportResult {
 }
 
 export function ExportPanel() {
-  const { controller } = useNarration();
+  const { controller } = useNarrationActions();
   const document = useAppStore((s) => s.document);
   const segments = useAppStore((s) => s.segments);
   const settings = useAppStore((s) => s.settings);
@@ -306,7 +306,7 @@ export function ExportPanel() {
             onClick={handleExport}
           >
             {!exporting && <Download />}
-            {exporting ? "Generating…" : `Generate ${format.toUpperCase()}`}
+            {exporting ? "Generating…" : `Create & download ${format.toUpperCase()}`}
           </Button>
           {exporting && (
             <Button

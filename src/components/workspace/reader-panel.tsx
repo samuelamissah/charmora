@@ -6,7 +6,7 @@ import { Headphones, Highlighter, Type } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useNarration } from "@/hooks/use-narration";
+import { useNarrationActions, useNarrationStatus } from "@/hooks/use-narration";
 import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 import type { DocumentBlock, SpeechSegment } from "@/lib/types";
@@ -16,7 +16,8 @@ const WINDOW_SIZE = 140;
 export function ReaderPanel() {
   const document = useAppStore((s) => s.document);
   const segments = useAppStore((s) => s.segments);
-  const { currentSegment, currentIndex, seekTo, state, play } = useNarration();
+  const { currentSegment, currentIndex, state } = useNarrationStatus();
+  const { seekTo, play } = useNarrationActions();
   const [autoScroll, setAutoScroll] = React.useState(true);
   const [fontSize, setFontSize] = React.useState<"sm" | "base" | "lg">("base");
   const activeRef = React.useRef<HTMLElement | null>(null);

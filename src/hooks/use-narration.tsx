@@ -6,15 +6,17 @@ import { NarrationController, type NarrationState } from "@/lib/tts/narration";
 import type { ModelProgress } from "@/lib/tts/engine";
 import type { SpeechSegment } from "@/lib/types";
 
-export interface NarrationValue {
+export interface NarrationStatus {
   state: NarrationState;
   statusMessage: string;
   currentIndex: number;
   currentSegment: SpeechSegment | undefined;
   modelProgress: ModelProgress | null;
   synthesis: { done: number; total: number } | null;
-  time: { currentTime: number; duration: number; segmentProgress: number };
   engineReady: boolean;
+}
+
+export interface NarrationActions {
   play: (fromIndex?: number) => void;
   pause: () => void;
   toggle: () => void;
@@ -26,7 +28,13 @@ export interface NarrationValue {
   controller: NarrationController;
 }
 
-const NarrationContext = React.createContext<NarrationValue | null>(null);
+export interface NarrationValue extends NarrationStatus, NarrationActions {
+  time: { currentTime: number; duration: number; segmentProgress: number };
+}
+
+const NarrationStatusContext = React.createContext<NarrationStatus | null>(null);
+const NarrationActionsContext = React.createContext<NarrationActions | null>(null);
+const NarrationTimeContext = React.createContext<NarrationValue["time"] | null>(null);
 
 export function NarrationProvider({ children }: { children: React.ReactNode }) {
   const settings = useAppStore((s) => s.settings);
@@ -48,6 +56,7 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
   const [synthesis, setSynthesis] = React.useState<{ done: number; total: number } | null>(null);
   const [time, setTime] = React.useState({ currentTime: 0, duration: 0, segmentProgress: 0 });
   const [engineReady, setEngineReady] = React.useState(false);
+  const lastProgressUpdate = React.useRef(0);
 
   React.useEffect(() => {
     controller.setCallbacks({
@@ -58,7 +67,13 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
         if (next === "ready" || next === "playing") setEngineReady(true);
       },
       onSegment: (index) => setCurrentIndex(index),
-      onProgress: (info) => setTime(info),
+      onProgress: (info) => {
+        const now = performance.now();
+        if (now - lastProgressUpdate.current >= 100 || info.segmentProgress >= 1) {
+          lastProgressUpdate.current = now;
+          setTime(info);
+        }
+      },
       onModelProgress: (progress) => {
         setModelProgress(progress);
         if (progress.status === "ready" || progress.progress >= 1) {
@@ -112,7 +127,7 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => () => controller.stop(), [controller]);
 
-  const value = React.useMemo<NarrationValue>(
+  const status = React.useMemo<NarrationStatus>(
     () => ({
       state,
       statusMessage,
@@ -120,8 +135,12 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
       currentSegment: segments[currentIndex],
       modelProgress,
       synthesis,
-      time,
       engineReady,
+    }),
+    [state, statusMessage, currentIndex, segments, modelProgress, synthesis, engineReady],
+  );
+  const actions = React.useMemo<NarrationActions>(
+    () => ({
       play,
       pause,
       toggle,
@@ -133,14 +152,6 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
       controller,
     }),
     [
-      state,
-      statusMessage,
-      currentIndex,
-      segments,
-      modelProgress,
-      synthesis,
-      time,
-      engineReady,
       play,
       pause,
       toggle,
@@ -153,11 +164,37 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <NarrationContext.Provider value={value}>{children}</NarrationContext.Provider>;
+  return (
+    <NarrationActionsContext.Provider value={actions}>
+      <NarrationStatusContext.Provider value={status}>
+        <NarrationTimeContext.Provider value={time}>{children}</NarrationTimeContext.Provider>
+      </NarrationStatusContext.Provider>
+    </NarrationActionsContext.Provider>
+  );
+}
+
+export function useNarrationActions(): NarrationActions {
+  const ctx = React.useContext(NarrationActionsContext);
+  if (!ctx) throw new Error("useNarration must be used inside a <NarrationProvider>");
+  return ctx;
+}
+
+export function useNarrationStatus(): NarrationStatus {
+  const ctx = React.useContext(NarrationStatusContext);
+  if (!ctx) throw new Error("useNarrationStatus must be used inside a <NarrationProvider>");
+  return ctx;
+}
+
+export function useNarrationTime(): NarrationValue["time"] {
+  const ctx = React.useContext(NarrationTimeContext);
+  if (!ctx) throw new Error("useNarrationTime must be used inside a <NarrationProvider>");
+  return ctx;
 }
 
 export function useNarration(): NarrationValue {
-  const ctx = React.useContext(NarrationContext);
-  if (!ctx) throw new Error("useNarration must be used inside a <NarrationProvider>");
-  return ctx;
+  return {
+    ...useNarrationActions(),
+    ...useNarrationStatus(),
+    time: useNarrationTime(),
+  };
 }

@@ -21,6 +21,7 @@ import { cn, formatDuration } from "@/lib/utils";
 import { voiceLabel } from "@/lib/tts/voices";
 
 const BAR_COUNT = 140;
+const SPEED_PRESETS = [1, 1.25, 1.5, 2];
 
 function barHeight(index: number): number {
   const a = Math.sin(index * 1.7) * 0.5 + 0.5;
@@ -190,6 +191,26 @@ export function AudioPlayer() {
             </span>
           </span>
         </div>
+      </div>
+
+      <div className="flex items-center justify-center gap-1.5 px-5 pt-4">
+        <span className="mr-1 text-xs text-muted-foreground">Speed</span>
+        {SPEED_PRESETS.map((speed) => (
+          <button
+            key={speed}
+            type="button"
+            aria-pressed={Math.abs(settings.speed - speed) < 0.001}
+            onClick={() => setSettings({ speed })}
+            className={cn(
+              "rounded border px-2 py-1 text-xs font-medium",
+              Math.abs(settings.speed - speed) < 0.001
+                ? "border-primary bg-accent text-primary"
+                : "border-border text-muted-foreground hover:bg-secondary",
+            )}
+          >
+            {speed}×
+          </button>
+        ))}
       </div>
 
       {/* Controls */}
