@@ -31,8 +31,6 @@ interface AppState {
   document: ExtractedDocument | null;
   segments: SpeechSegment[];
   settings: SynthesisSettings;
-  /** The listener's own Groq key. Kept only in this browser. */
-  groqKey: string;
   history: HistoryItem[];
   readingProgress: Record<string, ReadingProgress>;
   bookmarks: Record<string, Bookmark[]>;
@@ -50,7 +48,7 @@ interface AppState {
   replaceDocument: (doc: ExtractedDocument, label: string, selectedIds?: string[]) => void;
   undoReplace: () => void;
   setSettings: (patch: Partial<SynthesisSettings>) => void;
-  setGroqKey: (key: string) => void;
+
   resetSettings: () => void;
   addHistory: (item: Omit<HistoryItem, "id" | "createdAt">) => HistoryItem;
   removeHistory: (id: string) => void;
@@ -68,7 +66,6 @@ export const useAppStore = create<AppState>()(
       document: null,
       segments: [],
       settings: DEFAULT_SETTINGS,
-      groqKey: "",
       history: [],
       readingProgress: {},
       bookmarks: {},
@@ -124,8 +121,6 @@ export const useAppStore = create<AppState>()(
 
       resetSettings: () => set({ settings: DEFAULT_SETTINGS }),
 
-      setGroqKey: (groqKey) => set({ groqKey: groqKey.trim() }),
-
       addHistory: (item) => {
         const full: HistoryItem = { ...item, id: uid("hist"), createdAt: Date.now() };
         set((state) => ({ history: [full, ...state.history].slice(0, 100) }));
@@ -174,7 +169,6 @@ export const useAppStore = create<AppState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         settings: state.settings,
-        groqKey: state.groqKey,
         history: state.history.map(({ objectUrl: _objectUrl, ...rest }) => rest),
         readingProgress: state.readingProgress,
         bookmarks: state.bookmarks,

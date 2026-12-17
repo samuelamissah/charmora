@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
 import {
   BookmarkButton,
   ChapterButton,
-  Equaliser,
   PlayButton,
   SeekBar,
   SkipSecondsButton,
@@ -35,7 +34,15 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
   const segments = useAppStore((s) => s.segments);
   const settings = useAppStore((s) => s.settings);
   const cycleSpeed = useCycleSpeed();
-  const [mobileView, setMobileView] = React.useState<"cover" | "text">("cover");
+  // Phones show one side at a time. Text first: this is a reading app.
+  const [mobileView, setMobileViewState] = React.useState<"cover" | "text">("text");
+  React.useEffect(() => {
+    if (localStorage.getItem("charmora:np-view") === "cover") setMobileViewState("cover");
+  }, []);
+  const setMobileView = (view: "cover" | "text") => {
+    setMobileViewState(view);
+    localStorage.setItem("charmora:np-view", view);
+  };
   const contentRef = React.useRef<HTMLDivElement>(null);
 
   // Swipe down on the top part of the sheet to close it (phones).
@@ -78,7 +85,6 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
           style={dragY ? { transform: `translateY(${dragY}px)`, transition: "none" } : undefined}
           className={cn(
             "fixed inset-0 z-50 flex flex-col bg-plum text-plum-foreground outline-none",
-            "bg-[radial-gradient(900px_520px_at_18%_-10%,hsl(var(--gold)/0.13),transparent_65%)]",
             "data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom data-[state=open]:duration-500",
             "data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=closed]:duration-300",
             "motion-reduce:!animate-none",
@@ -104,14 +110,35 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
               <p className="kicker text-plum-muted">Now playing</p>
               <p className="truncate text-sm">{title}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setMobileView((v) => (v === "cover" ? "text" : "cover"))}
-              aria-label={mobileView === "cover" ? "Show the text" : "Show the cover"}
-              className="grid h-10 w-10 place-items-center rounded-full text-plum-muted transition-colors hover:bg-white/10 hover:text-plum-foreground lg:invisible"
-            >
-              {mobileView === "cover" ? <AlignLeft className="h-5 w-5" /> : <ImageIcon className="h-5 w-5" />}
-            </button>
+            {/* Balances the close button so the title stays centred. */}
+            <span className="h-10 w-10" aria-hidden />
+          </div>
+
+          {/* Phones: switch between the text and the cover. */}
+          <div className="flex justify-center pb-2 lg:hidden" role="tablist" aria-label="View">
+            <div className="flex rounded-full border border-white/15 p-0.5 text-[13px]">
+              {(
+                [
+                  ["text", "Text", AlignLeft],
+                  ["cover", "Cover", ImageIcon],
+                ] as const
+              ).map(([value, label, Icon]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileView === value}
+                  onClick={() => setMobileView(value)}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full px-4 py-1.5 transition-colors",
+                    mobileView === value ? "bg-gold text-gold-foreground" : "text-plum-muted hover:text-plum-foreground",
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="mx-auto grid min-h-0 w-full max-w-[1280px] flex-1 gap-10 px-6 pb-8 sm:px-10 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:gap-20 pb-[calc(env(safe-area-inset-bottom)+2rem)] lg:pb-12 lg:pt-6">
@@ -145,7 +172,6 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
               <div className="mt-8 flex items-end justify-between gap-4 [@media(max-height:480px)]:mt-0">
                 <div className="min-w-0">
                   <p className="flex items-center gap-2.5 font-display text-[clamp(1.35rem,5vw,1.75rem)] leading-tight">
-                    {state === "playing" && <Equaliser className="h-4" />}
                     <span className="truncate">{chapter?.title ?? title}</span>
                   </p>
                   <p className="mt-1 truncate text-sm text-plum-muted">
@@ -188,8 +214,21 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
             </div>
 
             {/* Text as lyrics */}
-            <div className={cn("min-h-0", mobileView === "cover" && "max-lg:hidden")}>
-              <Lyrics key={mobileView} />
+            <div className={cn("flex min-h-0 flex-col", mobileView === "cover" && "max-lg:hidden")}>
+              <div className="min-h-0 flex-1">
+                <Lyrics key={mobileView} />
+              </div>
+              {/* Phones, text view: the controls stay in reach under the text. */}
+              <div className="shrink-0 pt-3 lg:hidden">
+                <SeekBar size="md" />
+                <div className="mt-2 flex items-center justify-center gap-1 min-[380px]:gap-3">
+                  <ChapterButton direction="previous" />
+                  <SkipSecondsButton direction="back" />
+                  <PlayButton size="lg" />
+                  <SkipSecondsButton direction="forward" />
+                  <ChapterButton direction="next" />
+                </div>
+              </div>
             </div>
           </div>
         </DialogPrimitive.Content>

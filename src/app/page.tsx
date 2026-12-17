@@ -34,10 +34,10 @@ const FAQS = [
   },
   {
     q: "Where do my documents go?",
-    a: "Nowhere. They're opened and read inside the browser tab. The only downloads are the voice model and OCR data, fetched once from public repositories and cached. The optional AI tools are the exception: they send the chapters you choose to Groq, and say so before you use them.",
+    a: "Nowhere. They're opened and read inside the browser tab. The only downloads are the voice model and OCR data, fetched once from public repositories and cached. The optional clean-up and summary tools are the exception: they send the chapters you choose to Groq, and say so before you use them.",
   },
   {
-    q: "What are the AI tools?",
+    q: "What do clean-up and summary do?",
     a: "Two buttons in the reader. One tidies text pulled out of PDFs and scans: rejoining broken words, fixing OCR typos, dropping page numbers that would otherwise be read out. The other writes a summary meant for listening. Both can be undone.",
   },
   {
@@ -209,7 +209,7 @@ export default function LandingPage() {
                 settings and a list of what you exported. Clearing your browser data removes all of it.
               </p>
               <p className="text-muted-foreground">
-                The one exception is optional. The AI tools send the chapters you pick to Groq, and say so right next
+                The one exception is optional. Clean-up and summaries send the chapters you pick to Groq, and say so right next
                 to the button.
               </p>
             </div>

@@ -6,23 +6,12 @@
  * down" (HTTP 429) we wait the suggested time and retry.
  */
 import { countWords } from "@/lib/extraction/segment";
-import { useAppStore } from "@/lib/store/app-store";
 import type { DocumentBlock, DocumentChapter, ExtractedDocument } from "@/lib/types";
 
-/** Sends the listener's own Groq key (from Settings) if they added one. */
-export function groqHeaders(): Record<string, string> {
-  const key = useAppStore.getState().groqKey;
-  return key ? { "x-groq-key": key } : {};
-}
 
 export interface AiStatus {
   enabled: boolean;
-  /** Whose key is in use: the listener's own, or the site's. */
-  source?: "user" | "server" | null;
   model?: string;
-  /** Present after a key check. */
-  valid?: boolean;
-  voices?: boolean;
 }
 
 export interface AiProgress {
@@ -40,12 +29,9 @@ const NOTES_CHUNK_CHARS = 9_000;
 export const SUMMARY_MAX_CHARS = 400_000;
 export const CLEANUP_MAX_CHARS = 600_000;
 
-export async function getAiStatus(check = false): Promise<AiStatus> {
+export async function getAiStatus(): Promise<AiStatus> {
   try {
-    const response = await fetch(check ? "/api/ai?check=1" : "/api/ai", {
-      cache: "no-store",
-      headers: groqHeaders(),
-    });
+    const response = await fetch("/api/ai", { cache: "no-store" });
     if (!response.ok) return { enabled: false };
     return (await response.json()) as AiStatus;
   } catch {
@@ -61,7 +47,7 @@ async function post<T>(
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const response = await fetch("/api/ai", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...groqHeaders() },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal,
     });

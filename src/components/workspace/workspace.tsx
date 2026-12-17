@@ -97,7 +97,8 @@ export function Workspace() {
   return (
     <div>
       {/* Document heading */}
-      <header className="mb-10 flex flex-col gap-6 border-b border-border pb-8 sm:flex-row sm:items-end sm:gap-8">
+      {/* On phones this stays compact so the text itself is on the first screen. */}
+      <header className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border pb-5 sm:mb-10 sm:flex-nowrap sm:items-end sm:gap-8 sm:pb-8">
         <DocumentCover
           title={title}
           format={document.format}
@@ -106,21 +107,30 @@ export function Workspace() {
           size="lg"
           className="hidden sm:flex"
         />
-        <DocumentCover title={title} format={document.format}
-                image={document.metadata.cover} size="md" className="sm:hidden" />
+        <DocumentCover
+          title={title}
+          format={document.format}
+          image={document.metadata.cover}
+          size="sm"
+          className="shrink-0 sm:hidden"
+        />
         <div className="min-w-0 flex-1">
-          <p className="kicker mb-3">
+          <p className="kicker mb-1.5 sm:mb-3">
             {document.format.toUpperCase()}
             {document.usedOcr && " · read with OCR"}
             {document.method === "pasted" && " · pasted text"}
           </p>
-          <h1 className="font-display text-[clamp(1.75rem,6vw,2.75rem)] leading-[1.08] tracking-[-0.01em] text-plum [overflow-wrap:anywhere] dark:text-foreground">
+          <h1 className="font-display text-[clamp(1.4rem,6vw,2.75rem)] leading-[1.08] tracking-[-0.01em] text-plum [overflow-wrap:anywhere] dark:text-foreground">
             {title}
           </h1>
           {document.metadata.author && (
             <p className="mt-2 font-reading text-[15px] italic text-muted-foreground">{document.metadata.author}</p>
           )}
-          <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+          <p className="mt-1.5 text-[13px] text-muted-foreground sm:hidden">
+            {document.wordCount.toLocaleString()} words · about {formatDuration(listenSeconds)}
+            {document.chapters.length > 1 ? ` · ${document.chapters.length} chapters` : ""}
+          </p>
+          <dl className="mt-5 hidden flex-wrap gap-x-8 gap-y-3 text-sm sm:flex">
             <Fact label="Length" value={`${document.wordCount.toLocaleString()} words`} />
             <Fact label="Listening time" value={`about ${formatDuration(listenSeconds)}`} />
             <Fact
@@ -135,7 +145,7 @@ export function Workspace() {
             <Fact label="File" value={formatBytes(document.size)} />
           </dl>
         </div>
-        <div className="flex items-center gap-5 text-sm sm:self-start">
+        <div className="flex w-full items-center gap-5 text-[13px] sm:w-auto sm:self-start sm:text-sm">
           <label className="link cursor-pointer text-muted-foreground hover:text-foreground">
             Open another
             <input
@@ -193,7 +203,7 @@ export function Workspace() {
             aria-expanded={panelOpen}
             className="flex w-full items-center justify-between rounded-md border border-border bg-card px-4 py-3 text-sm lg:hidden"
           >
-            <span>Voice, chapters, search, AI and export</span>
+            <span>Voice, chapters, search, clean-up and export</span>
             <span className="font-mono text-muted-foreground">{panelOpen ? "−" : "+"}</span>
           </button>
           <Tabs

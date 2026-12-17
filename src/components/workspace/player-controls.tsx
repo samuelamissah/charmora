@@ -169,20 +169,6 @@ export function SeekBar({ size = "md", className }: { size?: "md" | "lg"; classN
   );
 }
 
-export function Equaliser({ className }: { className?: string }) {
-  return (
-    <span className={cn("flex h-3 shrink-0 items-end gap-[2px]", className)} aria-hidden>
-      {[0, 0.25, 0.5].map((delay) => (
-        <span
-          key={delay}
-          className="eq-bar block h-full w-[2px] rounded-full bg-gold"
-          style={{ animationDelay: `${delay}s` }}
-        />
-      ))}
-    </span>
-  );
-}
-
 /* ------------------------- skipping and chapters ------------------------- */
 
 /** Circular-arrow icon with the number of seconds in the middle. */

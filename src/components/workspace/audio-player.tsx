@@ -12,7 +12,6 @@ import { NowPlaying } from "./now-playing";
 import {
   BookmarkButton,
   ChapterButton,
-  Equaliser,
   PlayButton,
   SeekBar,
   SkipSecondsButton,
@@ -192,7 +191,6 @@ export function AudioPlayer() {
             )}
             <span className="min-w-0">
               <span className="flex items-center gap-2 truncate font-display text-[16px] leading-tight">
-                {isPlaying && <Equaliser />}
                 <span className="truncate">{chapterTitle ?? title}</span>
               </span>
               <span className="mt-0.5 block truncate text-xs text-plum-muted">

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AudioLines, Download, Library, Mic2, Settings } from "lucide-react";
+import { Download, Headphones, Library, SlidersHorizontal, UserRound } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wordmark";
@@ -15,11 +15,11 @@ import { useMounted } from "@/hooks/use-mounted";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/app/workspace", label: "Listen", icon: AudioLines },
+  { href: "/app/workspace", label: "Listen", icon: Headphones },
   { href: "/app", label: "Library", exact: true, icon: Library },
-  { href: "/app/voices", label: "Voices", icon: Mic2 },
+  { href: "/app/voices", label: "Voices", icon: UserRound },
   { href: "/app/downloads", label: "Downloads", icon: Download },
-  { href: "/app/settings", label: "Settings", icon: Settings },
+  { href: "/app/settings", label: "Settings", icon: SlidersHorizontal },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {

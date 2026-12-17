@@ -4,7 +4,6 @@
  * Each sentence becomes 24 kHz mono samples, same as Kokoro, so playback and
  * export work unchanged.
  */
-import { groqHeaders } from "@/lib/ai/client";
 import type { VoiceOption } from "@/lib/types";
 import type { SynthesisResult } from "./engine";
 import { SerialQueue, abortError, type QueueOptions } from "./queue";
@@ -57,7 +56,7 @@ async function request(text: string, voiceId: string, speed: number, signal?: Ab
     if (signal?.aborted) throw abortError();
     const response = await fetch("/api/tts", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...groqHeaders() },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, voice, speed }),
       signal,
     });
@@ -71,7 +70,7 @@ async function request(text: string, voiceId: string, speed: number, signal?: Ab
     }
     throw new GroqVoiceError(data.error || `Cloud voice failed (${response.status})`, data.code);
   }
-  throw new GroqVoiceError("Groq's voice limit was reached. Try again in a minute, or use the Neural voice.");
+  throw new GroqVoiceError("The Cloud voice is busy. Try again in a minute, or use the Neural voice.");
 }
 
 async function decode(bytes: ArrayBuffer): Promise<SynthesisResult> {

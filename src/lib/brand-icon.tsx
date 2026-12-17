@@ -1,12 +1,12 @@
 /**
  * The Charmora app icon as an ImageResponse tree (rendered to PNG by next/og):
- * a gold sound-wave mark in a ring, on deep plum.
+ * a gold bookmark ribbon hanging from the top edge of a deep plum page.
  */
 export function BrandIcon({ size, padding = 0.22 }: { size: number; padding?: number }) {
-  const ring = size * (1 - padding * 2);
-  const stroke = Math.max(2, Math.round(size * 0.035));
-  const bar = Math.round(size * 0.07);
-  const heights = [0.2, 0.42, 0.3, 0.14];
+  // Larger padding (maskable icons) keeps the ribbon inside the safe zone.
+  const scale = 1 - padding * 0.6;
+  const width = Math.round(size * 0.3 * scale);
+  const height = Math.round(size * 0.68 * scale);
   return (
     <div
       style={{
@@ -14,26 +14,13 @@ export function BrandIcon({ size, padding = 0.22 }: { size: number; padding?: nu
         height: size,
         background: "#542B46",
         display: "flex",
-        alignItems: "center",
         justifyContent: "center",
+        alignItems: "flex-start",
       }}
     >
-      <div
-        style={{
-          width: ring,
-          height: ring,
-          borderRadius: "50%",
-          border: `${stroke}px solid #D6AD72`,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: Math.round(bar * 0.7),
-        }}
-      >
-        {heights.map((h, i) => (
-          <div key={i} style={{ width: bar, height: Math.round(size * h), borderRadius: bar, background: "#D6AD72" }} />
-        ))}
-      </div>
+      <svg width={width} height={height} viewBox="0 0 12 20">
+        <path d="M0 0H12V19.5L6 15L0 19.5Z" fill="#D6AD72" />
+      </svg>
     </div>
   );
 }

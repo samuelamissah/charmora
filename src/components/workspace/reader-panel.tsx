@@ -75,13 +75,11 @@ export function ReaderPanel() {
     });
   }, [activeBlockIndex, orderedBlocks.length]);
 
-  // When the reader scrolls by hand, stop following for a few seconds so the
-  // page doesn't get yanked back to the spoken sentence mid-scroll.
-  const manualScrollUntil = React.useRef(0);
+  // Once the reader scrolls by hand, stop following until they ask to go back
+  // (like lyrics in a music app). Our own scrolling doesn't fire these events.
+  const [detached, setDetached] = React.useState(false);
   React.useEffect(() => {
-    const onManual = () => {
-      manualScrollUntil.current = performance.now() + 6000;
-    };
+    const onManual = () => setDetached(true);
     const onKey = (e: KeyboardEvent) => {
       if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) onManual();
     };
@@ -95,6 +93,19 @@ export function ReaderPanel() {
     };
   }, []);
 
+  /** Bring the spoken sentence to about a third of the way down the visible area. */
+  const scrollToActive = React.useCallback((smooth: boolean) => {
+    const el = activeRef.current;
+    if (!el) return;
+    const top = window.scrollY + el.getBoundingClientRect().top - window.innerHeight * 0.3;
+    window.scrollTo({ top: Math.max(0, top), behavior: smooth ? "smooth" : "auto" });
+  }, []);
+
+  const backToVoice = React.useCallback(() => {
+    setDetached(false);
+    scrollToActive(true);
+  }, [scrollToActive]);
+
   // Search results, bookmarks and chapter jumps ask for the sentence to be shown.
   const [revealToken, setRevealToken] = React.useState(0);
   React.useEffect(() => {
@@ -104,26 +115,23 @@ export function ReaderPanel() {
   }, []);
   React.useEffect(() => {
     if (!revealToken) return;
-    manualScrollUntil.current = 0;
+    setDetached(false);
     // Wait a beat: a far jump re-windows the paragraphs before the target exists.
-    const timer = setTimeout(
-      () => activeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
-      80,
-    );
+    const timer = setTimeout(() => scrollToActive(true), 80);
     return () => clearTimeout(timer);
-  }, [revealToken]);
+  }, [revealToken, scrollToActive]);
 
-  // Keep the spoken sentence in view while playing, but only if it has left
-  // the comfortable middle of the screen.
+  // Follow the voice, but only move when the sentence is about to leave the
+  // visible area (between the header and the player), so the page stays still
+  // for several sentences at a time.
   React.useEffect(() => {
     const el = activeRef.current;
-    if (!follow || state !== "playing" || !el) return;
-    if (performance.now() < manualScrollUntil.current) return;
+    if (!follow || detached || state !== "playing" || !el) return;
     const rect = el.getBoundingClientRect();
-    const view = window.innerHeight;
-    if (rect.top > view * 0.15 && rect.bottom < view * 0.7) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [currentIndex, follow, state]);
+    const reservedBottom = window.innerWidth < 768 ? 200 : 120;
+    if (rect.top >= 72 && rect.bottom <= window.innerHeight - reservedBottom) return;
+    scrollToActive(true);
+  }, [currentIndex, follow, detached, state, scrollToActive]);
 
   // Clicking a sentence reads from it: jumps while playing, starts playback otherwise.
   const readFrom = React.useCallback(
@@ -277,6 +285,15 @@ export function ReaderPanel() {
         )}
       </div>
 
+      {follow && detached && state === "playing" && (
+        <button
+          type="button"
+          onClick={backToVoice}
+          className="fixed bottom-[calc(10.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 -translate-x-1/2 rounded-full bg-plum px-4 py-2 text-[13px] text-plum-foreground shadow-md md:bottom-28"
+        >
+          Back to the voice
+        </button>
+      )}
     </article>
   );
 }

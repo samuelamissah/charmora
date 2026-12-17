@@ -1,11 +1,10 @@
 /**
  * Cloud voice: one sentence in, WAV audio out, via Groq's text-to-speech.
- * Uses the listener's own key (x-groq-key header) if they added one in
- * Settings, otherwise the server's GROQ_API_KEY.
+ * Uses the site's GROQ_API_KEY for every listener.
  */
 import { NextResponse, type NextRequest } from "next/server";
 
-import { groqKeyFor, isSameOrigin } from "@/lib/ai/server";
+import { groqKey, isSameOrigin } from "@/lib/ai/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -18,10 +17,10 @@ export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) {
     return NextResponse.json({ error: "Cross-origin requests are not allowed." }, { status: 403 });
   }
-  const key = groqKeyFor(request);
+  const key = groqKey();
   if (!key) {
     return NextResponse.json(
-      { error: "Cloud voices need a Groq API key. Add one in Settings.", code: "no_key" },
+      { error: "The Cloud voice isn't set up on this site yet.", code: "no_key" },
       { status: 503 },
     );
   }
@@ -78,15 +77,16 @@ export async function POST(request: NextRequest) {
   } catch {
     /* not JSON */
   }
-  if (response.status === 401) message = "Groq rejected the API key. Check it in Settings.";
+  if (response.status === 401) message = "The Cloud voice is unavailable right now.";
   if (code === "model_terms_required") {
-    message =
-      "Groq needs you to accept the voice model's terms once. Open console.groq.com/playground, pick the Orpheus English model, accept, then try again.";
+    // Only the site owner can fix this (accept the model terms in the Groq console).
+    console.error("[tts] Groq voice model terms not accepted for this key");
+    message = "The Cloud voice isn't switched on yet. Use the Neural voice for now.";
   }
   if (response.status === 429) {
     const header = Number(response.headers.get("retry-after"));
     retryAfter = Number.isFinite(header) && header > 0 ? header : 20;
-    message = "Groq's free voice limit was reached. Waiting before trying again.";
+    message = "The Cloud voice is busy. Waiting a moment before trying again.";
   }
   const status = response.status === 429 ? 429 : response.status === 401 || code === "model_terms_required" ? 403 : 502;
   return NextResponse.json({ error: message, code, retryAfter }, { status });

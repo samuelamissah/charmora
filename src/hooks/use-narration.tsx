@@ -124,13 +124,16 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
         if (useAppStore.getState().settings.engine === "groq") {
           toast.error("The Cloud voice stopped", {
             description: message,
-            action: { label: "Settings", onClick: () => window.location.assign("/app/settings") },
+ action: {
+              label: "Use Neural",
+              onClick: () => useAppStore.getState().setSettings({ engine: "kokoro", voiceId: "af_heart" }),
+            },
           });
         }
       },
       onSlow: () => {
         toast("This device is slow to make the Neural voice", {
-          description: "The Cloud voice plays without the pauses. It needs a free Groq key.",
+          description: "The Cloud voice is made on a server, so it plays without the pauses.",
           duration: 12000,
           action: {
             label: "Use Cloud",

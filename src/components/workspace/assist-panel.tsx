@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -33,10 +32,9 @@ export function AssistPanel() {
   const [summary, setSummary] = React.useState<{ docId: string; text: string } | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
 
-  const groqKey = useAppStore((s) => s.groqKey);
   React.useEffect(() => {
     void getAiStatus().then(setStatus);
-  }, [groqKey]);
+  }, []);
   React.useEffect(() => () => abortRef.current?.abort(), []);
 
   const selected = React.useMemo(() => new Set(selectedChapterIds), [selectedChapterIds]);
@@ -48,23 +46,14 @@ export function AssistPanel() {
   if (!document) return null;
 
   if (status === null) {
-    return <p className="text-sm text-muted-foreground">Checking whether AI tools are set up…</p>;
+    return <p className="text-sm text-muted-foreground">Checking these tools are available…</p>;
   }
 
   if (!status.enabled) {
     return (
       <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
-        <p className="text-foreground">Add a Groq key to use these tools.</p>
-        <p>
-          Tidying up messy text and summarising run on Groq&apos;s free API. Create a key at{" "}
-          <a className="link text-foreground" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">
-            console.groq.com
-          </a>{" "}
-          and paste it in Settings. It stays in this browser.
-        </p>
-        <Button asChild size="sm" variant="outline">
-          <Link href="/app/settings">Open Settings</Link>
-        </Button>
+        <p className="text-foreground">Clean-up and summaries aren&apos;t available right now.</p>
+        <p>Listening and exporting work as normal. Try again later.</p>
       </div>
     );
   }
@@ -100,7 +89,7 @@ export function AssistPanel() {
       }
       replaceDocument(
         result.document,
-        `Tidied ${result.changed.toLocaleString()} paragraph${result.changed === 1 ? "" : "s"} with AI.`,
+        `Tidied ${result.changed.toLocaleString()} paragraph${result.changed === 1 ? "" : "s"} for listening.`,
         selectedChapterIds,
       );
       if (result.skipped > 0) {

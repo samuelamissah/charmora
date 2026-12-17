@@ -55,7 +55,7 @@ export function UploadZone({ busy, stage, ocrLang, onOcrLangChange, onFile, onTe
     <div className="mx-auto w-full max-w-2xl pt-4">
       <h1 className="font-display text-[2.6rem] leading-[1.05] text-plum dark:text-foreground tracking-[-0.01em] sm:text-[3.4rem]">What are we reading?</h1>
       <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted-foreground">
-        Open a file or paste some text. It&apos;s read on this device. Nothing is uploaded unless you use the AI tools
+        Open a file or paste some text. It&apos;s read on this device. Nothing is uploaded unless you use clean-up or summaries
         later.
       </p>
 
