@@ -15,7 +15,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDocumentIngest } from "@/hooks/use-document-ingest";
 import { useMounted } from "@/hooks/use-mounted";
 import { useAppStore } from "@/lib/store/app-store";
-import { formatBytes, formatDuration } from "@/lib/utils";
+import { DocumentCover } from "@/components/document-cover";
+import { cn, formatBytes, formatDuration } from "@/lib/utils";
 
 const TABS = [
   { value: "voice", label: "Voice" },
@@ -37,6 +38,7 @@ export function Workspace() {
 
   const [ocrLang, setOcrLang] = React.useState("eng");
   const [tab, setTab] = React.useState<string>("voice");
+  const [panelOpen, setPanelOpen] = React.useState(false);
 
   const handleClear = React.useCallback(() => {
     setDocument(null, []);
@@ -77,34 +79,47 @@ export function Workspace() {
   const title = document.metadata.title || document.name.replace(/\.[^.]+$/, "");
 
   return (
-    <div className="pb-36">
+    <div className="pb-40">
       {/* Document heading */}
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-border pb-6">
-        <div className="min-w-0 max-w-3xl">
-          <p className="kicker mb-2">
+      <header className="mb-10 flex flex-col gap-6 border-b border-border pb-8 sm:flex-row sm:items-end sm:gap-8">
+        <DocumentCover
+          title={title}
+          format={document.format}
+          author={document.metadata.author}
+          size="lg"
+          className="hidden sm:flex"
+        />
+        <DocumentCover title={title} format={document.format} size="md" className="sm:hidden" />
+        <div className="min-w-0 flex-1">
+          <p className="kicker mb-3">
             {document.format.toUpperCase()}
             {document.usedOcr && " · read with OCR"}
+            {document.method === "pasted" && " · pasted text"}
           </p>
-          <h1 className="font-display text-3xl font-medium leading-tight tracking-tight sm:text-[2.5rem]">
+          <h1 className="font-display text-[2rem] leading-[1.08] tracking-[-0.01em] text-plum dark:text-foreground sm:text-[2.75rem]">
             {title}
           </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {document.metadata.author && <>{document.metadata.author} · </>}
-            {document.wordCount.toLocaleString()} words
-            {document.metadata.pageCount ? ` · ${document.metadata.pageCount} pages` : ""} ·{" "}
-            {formatBytes(document.size)}
-            {selected.size < document.chapters.length && (
-              <>
-                {" "}
-                · <span className="text-foreground">{selected.size} of {document.chapters.length} chapters queued</span>
-              </>
-            )}{" "}
-            · about {formatDuration(listenSeconds)} to listen
-          </p>
+          {document.metadata.author && (
+            <p className="mt-2 font-reading text-[15px] italic text-muted-foreground">{document.metadata.author}</p>
+          )}
+          <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+            <Fact label="Length" value={`${document.wordCount.toLocaleString()} words`} />
+            <Fact label="Listening time" value={`about ${formatDuration(listenSeconds)}`} />
+            <Fact
+              label="Chapters"
+              value={
+                selected.size < document.chapters.length
+                  ? `${selected.size} of ${document.chapters.length} queued`
+                  : `${document.chapters.length}`
+              }
+            />
+            {document.metadata.pageCount ? <Fact label="Pages" value={`${document.metadata.pageCount}`} /> : null}
+            <Fact label="File" value={formatBytes(document.size)} />
+          </dl>
         </div>
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex items-center gap-5 text-sm sm:self-start">
           <label className="link cursor-pointer text-muted-foreground hover:text-foreground">
-            Open another file
+            Open another
             <input
               type="file"
               className="sr-only"
@@ -128,7 +143,7 @@ export function Workspace() {
       )}
 
       {undoSnapshot && (
-        <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-primary bg-card px-4 py-3 text-sm">
+        <div className="mb-6 flex animate-rise flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-gold/60 bg-gold/10 px-4 py-3 text-sm">
           <span>{undoSnapshot.label}</span>
           <button type="button" className="link font-medium" onClick={undoReplace}>
             Undo
@@ -152,8 +167,25 @@ export function Workspace() {
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] xl:gap-14">
         <ReaderPanel />
 
-        <aside className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-12rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-          <Tabs value={tab} onValueChange={setTab}>
+        <aside className="order-first lg:sticky lg:top-24 lg:order-none lg:max-h-[calc(100vh-13rem)] lg:self-start lg:overflow-y-auto">
+          {/* On phones the panel sits above the text and starts folded away. */}
+          <button
+            type="button"
+            onClick={() => setPanelOpen((v) => !v)}
+            aria-expanded={panelOpen}
+            className="flex w-full items-center justify-between rounded-md border border-border bg-card px-4 py-3 text-sm lg:hidden"
+          >
+            <span>Voice, chapters, AI tools and export</span>
+            <span className="font-mono text-muted-foreground">{panelOpen ? "−" : "+"}</span>
+          </button>
+          <Tabs
+            value={tab}
+            onValueChange={setTab}
+            className={cn(
+              "rounded-lg border border-border bg-card px-5 pb-6 pt-3 max-lg:mt-2 lg:block",
+              !panelOpen && "hidden",
+            )}
+          >
             <TabsList className="gap-4 overflow-x-auto no-scrollbar">
               {TABS.map((t) => (
                 <TabsTrigger key={t.value} value={t.value} className="text-[13px]">
@@ -181,6 +213,15 @@ export function Workspace() {
       </div>
 
       <AudioPlayer />
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="kicker">{label}</dt>
+      <dd className="mt-1 text-foreground">{value}</dd>
     </div>
   );
 }

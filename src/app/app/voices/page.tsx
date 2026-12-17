@@ -7,7 +7,7 @@ export default function VoicesPage() {
   return (
     <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="max-w-md">
-        <h1 className="font-display text-4xl font-medium tracking-tight">Voices</h1>
+        <h1 className="font-display text-[2.6rem] leading-[1.05] text-plum dark:text-foreground tracking-[-0.01em]">Voices</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
           {KOKORO_VOICE_OPTIONS.length} neural voices across {KOKORO_LANGUAGES.length} languages, from the open-source
           Kokoro model. Press play next to any name to hear it, and click the name to make it your reading voice.

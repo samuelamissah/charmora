@@ -1,5 +1,5 @@
 /**
- * Shared domain types for Chamora.
+ * Shared domain types for Charmora.
  *
  * The app is 100% client-side: documents never leave the device. Everything
  * below is designed around streaming large documents through the extraction

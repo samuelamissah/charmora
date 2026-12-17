@@ -143,7 +143,7 @@ export function VoicePicker({ compact = false }: { compact?: boolean }) {
               }}
               className={cn(
                 "px-3 py-2 text-left transition-colors first:border-r first:border-input",
-                active ? "bg-foreground text-background" : "hover:bg-accent",
+                active ? "bg-plum text-plum-foreground" : "hover:bg-accent",
               )}
             >
               <span className="block font-medium">{option.label}</span>

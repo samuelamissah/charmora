@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
+import { DocumentCover } from "@/components/document-cover";
 import { useAppStore } from "@/lib/store/app-store";
 import { useMounted } from "@/hooks/use-mounted";
 import { formatBytes, formatDuration, formatRelativeTime } from "@/lib/utils";
@@ -29,7 +30,7 @@ export default function LibraryPage() {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="font-display text-4xl font-medium tracking-tight">Library</h1>
+      <h1 className="font-display text-[2.6rem] leading-[1.05] text-plum dark:text-foreground tracking-[-0.01em]">Library</h1>
       <p className="mt-2 text-[15px] text-muted-foreground">
         What you&apos;ve been listening to. It&apos;s all kept in this browser and nowhere else.
       </p>
@@ -37,9 +38,17 @@ export default function LibraryPage() {
       <section className="mt-10">
         <h2 className="kicker mb-3">Open now</h2>
         {document ? (
-          <div className="flex flex-wrap items-end justify-between gap-6 border-y border-border py-6">
-            <div className="min-w-0">
-              <p className="font-display text-2xl leading-tight">
+          <div className="flex flex-wrap items-end gap-6 rounded-lg border border-border bg-card p-6 sm:gap-8 sm:p-8">
+            <Link href="/app/workspace" className="transition-transform duration-300 hover:-translate-y-1">
+              <DocumentCover
+                title={document.metadata.title || document.name.replace(/\.[^.]+$/, "")}
+                format={document.format}
+                author={document.metadata.author}
+                size="lg"
+              />
+            </Link>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[1.9rem] leading-[1.1] text-plum dark:text-foreground">
                 {document.metadata.title || document.name.replace(/\.[^.]+$/, "")}
               </p>
               <p className="mt-1.5 text-sm text-muted-foreground">
@@ -48,14 +57,14 @@ export default function LibraryPage() {
                 {current ? ` · ${Math.round(current.ratio * 100)}% listened` : ""}
               </p>
               {current && (
-                <div className="mt-3 h-[3px] w-64 max-w-full bg-border">
-                  <div className="h-full bg-primary" style={{ width: `${current.ratio * 100}%` }} />
+                <div className="mt-4 h-[3px] w-64 max-w-full overflow-hidden rounded-full bg-border">
+                  <div className="h-full rounded-full bg-gold" style={{ width: `${current.ratio * 100}%` }} />
                 </div>
               )}
-            </div>
-            <Button asChild>
+              <Button asChild className="mt-6">
               <Link href="/app/workspace">{current && current.ratio > 0 ? "Keep listening" : "Start listening"}</Link>
-            </Button>
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="border-y border-border py-8">
@@ -76,10 +85,11 @@ export default function LibraryPage() {
           <ul className="divide-y divide-border border-y border-border">
             {progressEntries.map((entry) => (
               <li key={entry.documentId} className="flex items-center gap-4 py-3 text-sm">
+                <DocumentCover title={entry.documentName.replace(/\.[^.]+$/, "")} format="" size="sm" />
                 <span className="min-w-0 flex-1 truncate">{entry.documentName}</span>
                 <span className="hidden w-32 shrink-0 sm:block">
                   <span className="block h-[3px] bg-border">
-                    <span className="block h-full bg-foreground/60" style={{ width: `${entry.ratio * 100}%` }} />
+                    <span className="block h-full bg-gold" style={{ width: `${entry.ratio * 100}%` }} />
                   </span>
                 </span>
                 <span className="w-10 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">

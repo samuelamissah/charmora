@@ -173,7 +173,7 @@ export function ExportPanel() {
               onClick={() => setFormat(option.id)}
               className={cn(
                 "px-3 py-2 text-left transition-colors first:border-r first:border-input",
-                format === option.id ? "bg-foreground text-background" : "hover:bg-accent",
+                format === option.id ? "bg-plum text-plum-foreground" : "hover:bg-accent",
               )}
             >
               <span className="block font-medium">{option.title}</span>

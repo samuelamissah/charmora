@@ -19,8 +19,18 @@ const config: Config = {
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         display: ["var(--font-display)", "var(--font-sans)", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
+        reading: ["var(--font-reading)", "Georgia", "serif"],
       },
       colors: {
+        plum: {
+          DEFAULT: "hsl(var(--plum))",
+          foreground: "hsl(var(--plum-foreground))",
+          muted: "hsl(var(--plum-muted))",
+        },
+        gold: {
+          DEFAULT: "hsl(var(--gold))",
+          foreground: "hsl(var(--gold-foreground))",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -95,6 +105,7 @@ const config: Config = {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "fade-in": "fade-in 0.5s cubic-bezier(0.16,1,0.3,1) both",
+        "rise": "fade-in 0.6s cubic-bezier(0.16,1,0.3,1) both",
         "scale-in": "scale-in 0.4s cubic-bezier(0.16,1,0.3,1) both",
         marquee: "marquee 40s linear infinite",
         shimmer: "shimmer 2s infinite",

@@ -77,8 +77,16 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
         }
       },
       onModelProgress: (progress) => {
-        setModelProgress(progress);
-        if (progress.status === "ready" || progress.progress >= 1) {
+        // Only re-render when the shown percentage or the stage actually changes.
+        setModelProgress((prev) =>
+          prev &&
+          prev.status === progress.status &&
+          prev.file === progress.file &&
+          Math.round(prev.progress * 100) === Math.round(progress.progress * 100)
+            ? prev
+            : progress,
+        );
+        if (progress.status === "ready") {
           setTimeout(() => setModelProgress(null), 800);
         }
       },

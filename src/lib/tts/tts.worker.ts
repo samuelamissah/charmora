@@ -69,6 +69,9 @@ const ctx = self as unknown as DedicatedWorkerGlobalScope;
 let ttsInstance: KokoroTTS | null = null;
 let loadingPromise: Promise<KokoroTTS> | null = null;
 let currentDevice: Device = "wasm";
+let lastProgressPost = 0;
+let lastProgressStatus = "";
+let lastProgressFile: string | undefined;
 
 function post(message: Outgoing, transfer?: Transferable[]) {
   if (transfer?.length) ctx.postMessage(message, transfer);
@@ -104,11 +107,20 @@ async function getModel(device: Device, dtype?: InitMessage["dtype"]): Promise<K
       loaded?: number;
       total?: number;
     }) => {
+      // transformers.js reports 0-100 and fires on every network chunk, which
+      // can be hundreds of times a second. Normalise to 0-1 and send at most
+      // ~6 updates a second (plus every status change) so the page stays smooth.
+      const now = performance.now();
+      const statusChanged = info.status !== lastProgressStatus || info.file !== lastProgressFile;
+      if (!statusChanged && info.status === "progress" && now - lastProgressPost < 160) return;
+      lastProgressPost = now;
+      lastProgressStatus = info.status;
+      lastProgressFile = info.file;
       post({
         type: "progress",
         status: info.status,
         file: info.file,
-        progress: info.progress ?? 0,
+        progress: Math.min(1, Math.max(0, (info.progress ?? 0) / 100)),
         loaded: info.loaded,
         total: info.total,
       });

@@ -28,9 +28,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-border bg-background">
-        <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-8 px-4 sm:px-6">
-          <Link href="/" aria-label="Chamora home">
+      <header className="sticky top-0 z-40 bg-plum text-plum-foreground">
+        <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-10 px-4 sm:px-8">
+          <Link href="/" aria-label="Charmora home">
             <Wordmark />
           </Link>
 
@@ -41,10 +41,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 href={href}
                 aria-current={isActive(href, exact) ? "page" : undefined}
                 className={cn(
-                  "-mb-px flex items-center border-b-2 text-sm transition-colors",
+                  "relative flex items-center text-[14px] transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:transition-colors",
                   isActive(href, exact)
-                    ? "border-foreground font-medium text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
+                    ? "text-plum-foreground after:bg-gold"
+                    : "text-plum-muted after:bg-transparent hover:text-plum-foreground",
                 )}
               >
                 {label}
@@ -53,13 +53,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
-            <span className="mr-3 hidden text-xs text-muted-foreground lg:inline">
+            <span className="mr-3 hidden text-xs text-plum-muted lg:inline">
               Files stay in this browser
             </span>
-            <ThemeToggle />
+            <ThemeToggle className="text-plum-muted hover:bg-white/10 hover:text-plum-foreground" />
             <button
               type="button"
-              className="grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"
+              className="grid h-9 w-9 place-items-center rounded-md text-plum-muted hover:bg-white/10 hover:text-plum-foreground md:hidden"
               onClick={() => setOpen((v) => !v)}
               aria-expanded={open}
               aria-label={open ? "Close menu" : "Open menu"}
@@ -70,14 +70,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         {open && (
-          <nav className="border-t border-border px-4 py-2 md:hidden" aria-label="App">
+          <nav className="border-t border-white/10 px-4 py-2 md:hidden" aria-label="App">
             {NAV.map(({ href, label, exact }) => (
               <Link
                 key={href}
                 href={href}
                 className={cn(
                   "block py-2.5 text-[15px]",
-                  isActive(href, exact) ? "font-medium text-foreground" : "text-muted-foreground",
+                  isActive(href, exact) ? "text-gold" : "text-plum-muted",
                 )}
               >
                 {label}
@@ -87,7 +87,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-[1320px] px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-[1320px] animate-rise px-4 py-8 sm:px-8 sm:py-12">
         <NarrationProvider>{children}</NarrationProvider>
       </main>
     </div>

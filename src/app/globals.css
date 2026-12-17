@@ -4,56 +4,66 @@
 
 @layer base {
   :root {
-    /* Real fonts are injected by next/font in layout.tsx; these are fallbacks. */
-    --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
-    --font-display: var(--font-newsreader), "Iowan Old Style", Georgia, serif;
+    --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+    --font-display: var(--font-dm-serif), Georgia, serif;
+    --font-reading: var(--font-literata), Georgia, serif;
     --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 
-    /* Paper and ink, with one vermilion accent used sparingly. */
-    --background: 40 30% 95%;
-    --foreground: 30 12% 11%;
-    --card: 40 40% 98%;
-    --card-foreground: 30 12% 11%;
-    --popover: 40 40% 98%;
-    --popover-foreground: 30 12% 11%;
-    --primary: 11 68% 42%;
-    --primary-foreground: 40 40% 98%;
-    --secondary: 38 22% 89%;
-    --secondary-foreground: 30 12% 11%;
-    --muted: 38 22% 89%;
-    --muted-foreground: 30 7% 38%;
-    --accent: 38 24% 90%;
-    --accent-foreground: 30 12% 11%;
-    --destructive: 0 64% 42%;
+    /* 60% warm ivory · 30% deep plum · 10% champagne gold */
+    --background: 36 41% 95%; /* #F7F3ED */
+    --foreground: 322 25% 14%;
+    --card: 36 50% 98%;
+    --card-foreground: 322 25% 14%;
+    --popover: 36 50% 98%;
+    --popover-foreground: 322 25% 14%;
+    --plum: 319 32% 25%; /* #542B46 */
+    --plum-foreground: 36 41% 95%;
+    --plum-muted: 320 18% 72%;
+    --gold: 35 55% 64%; /* #D6AD72 */
+    --gold-foreground: 319 32% 18%;
+    --primary: 319 32% 25%;
+    --primary-foreground: 36 41% 95%;
+    --secondary: 34 30% 90%;
+    --secondary-foreground: 322 25% 14%;
+    --muted: 34 30% 90%;
+    --muted-foreground: 322 8% 38%;
+    --accent: 34 34% 91%;
+    --accent-foreground: 322 25% 14%;
+    --destructive: 0 60% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 35 14% 80%;
-    --input: 35 14% 76%;
-    --ring: 11 68% 42%;
-    --radius: 0.3rem;
-    --highlight: 44 90% 70%;
+    --border: 33 24% 84%;
+    --input: 33 20% 76%;
+    --ring: 319 32% 32%;
+    --radius: 0.375rem;
+    --highlight: 35 55% 64%;
   }
 
   .dark {
-    --background: 30 8% 8%;
-    --foreground: 38 22% 90%;
-    --card: 30 7% 11%;
-    --card-foreground: 38 22% 90%;
-    --popover: 30 7% 12%;
-    --popover-foreground: 38 22% 90%;
-    --primary: 14 78% 60%;
-    --primary-foreground: 30 10% 8%;
-    --secondary: 30 6% 17%;
-    --secondary-foreground: 38 22% 90%;
-    --muted: 30 6% 17%;
-    --muted-foreground: 35 8% 62%;
-    --accent: 30 6% 16%;
-    --accent-foreground: 38 22% 90%;
-    --destructive: 0 62% 56%;
+    --background: 318 20% 8%;
+    --foreground: 33 35% 91%;
+    --card: 321 20% 11%;
+    --card-foreground: 33 35% 91%;
+    --popover: 321 20% 12%;
+    --popover-foreground: 33 35% 91%;
+    --plum: 321 28% 15%;
+    --plum-foreground: 33 35% 91%;
+    --plum-muted: 320 14% 62%;
+    --gold: 35 55% 64%;
+    --gold-foreground: 319 32% 14%;
+    --primary: 35 55% 64%;
+    --primary-foreground: 319 32% 14%;
+    --secondary: 320 15% 17%;
+    --secondary-foreground: 33 35% 91%;
+    --muted: 320 15% 17%;
+    --muted-foreground: 30 12% 68%;
+    --accent: 320 15% 16%;
+    --accent-foreground: 33 35% 91%;
+    --destructive: 0 62% 58%;
     --destructive-foreground: 0 0% 100%;
-    --border: 30 6% 22%;
-    --input: 30 6% 28%;
-    --ring: 14 78% 60%;
-    --highlight: 40 70% 32%;
+    --border: 320 12% 21%;
+    --input: 320 12% 28%;
+    --ring: 35 55% 64%;
+    --highlight: 35 50% 40%;
   }
 
   * {
@@ -67,6 +77,8 @@
 
   body {
     @apply bg-background text-foreground antialiased;
+    /* DM Serif Display ships one weight; never fake a bold. */
+    font-synthesis-weight: none;
     text-rendering: optimizeLegibility;
   }
 
@@ -117,7 +129,8 @@
 
   /* The sentence currently being read. */
   .reading-mark {
-    background: hsl(var(--highlight) / 0.55);
+    background: hsl(var(--highlight) / 0.45);
+    box-shadow: 0 0 0 2px hsl(var(--highlight) / 0.45);
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
@@ -151,4 +164,18 @@
   to {
     transform: scaleY(1.1);
   }
+}
+
+/* "Now playing" bars on the player. Static when motion is reduced. */
+@keyframes eq {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.eq-bar {
+  transform-origin: bottom;
+  animation: eq 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq-bar, .animate-rise, .animate-fade-in { animation: none !important; }
+  html { scroll-behavior: auto; }
 }

@@ -1,22 +1,28 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Newsreader } from "next/font/google";
+import { DM_Sans, DM_Serif_Display, IBM_Plex_Mono, Literata } from "next/font/google";
 import { Toaster } from "sonner";
 
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-const newsreader = Newsreader({
+const dmSerif = DM_Serif_Display({
   subsets: ["latin"],
-  axes: ["opsz"],
+  weight: "400",
   style: ["normal", "italic"],
-  variable: "--font-newsreader",
+  variable: "--font-dm-serif",
   display: "swap",
 });
-const plex = IBM_Plex_Sans({
+const dmSans = DM_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plex",
+  variable: "--font-dm-sans",
+  display: "swap",
+});
+const literata = Literata({
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  axes: ["opsz"],
+  variable: "--font-literata",
   display: "swap",
 });
 const plexMono = IBM_Plex_Mono({
@@ -28,8 +34,8 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Chamora: listen to your documents",
-    template: "%s · Chamora",
+    default: "Charmora: every document has a voice",
+    template: "%s · Charmora",
   },
   description:
     "Turn PDFs, Word documents, EPUBs, slides and scanned pages into audio on your own device. No account or upload required.",
@@ -42,9 +48,9 @@ export const metadata: Metadata = {
     "offline text to speech",
     "EPUB to MP3",
   ],
-  authors: [{ name: "Chamora" }],
+  authors: [{ name: "Charmora" }],
   openGraph: {
-    title: "Chamora: listen to your documents",
+    title: "Charmora: every document has a voice",
     description: "Listen to your documents privately, right in your browser.",
     type: "website",
   },
@@ -53,8 +59,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f1e8" },
-    { media: "(prefers-color-scheme: dark)", color: "#151311" },
+    { media: "(prefers-color-scheme: light)", color: "#542b46" },
+    { media: "(prefers-color-scheme: dark)", color: "#2e1a27" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -65,7 +71,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${newsreader.variable} ${plex.variable} ${plexMono.variable}`}
+      className={`${dmSerif.variable} ${dmSans.variable} ${literata.variable} ${plexMono.variable}`}
     >
       <body className="min-h-screen font-sans">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>

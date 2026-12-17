@@ -1,16 +1,17 @@
 import { cn } from "@/lib/utils";
 
-/** The Chamora name set in the display serif, with a small sound-wave glyph. */
+/** Charmora set in DM Serif Display, with a gold sound-wave mark. Inherits text colour. */
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2 text-foreground", className)}>
-      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px] text-primary" aria-hidden>
-        <rect x="2" y="7" width="2.2" height="6" rx="1.1" fill="currentColor" />
-        <rect x="6.6" y="3" width="2.2" height="14" rx="1.1" fill="currentColor" />
-        <rect x="11.2" y="5.5" width="2.2" height="9" rx="1.1" fill="currentColor" />
-        <rect x="15.8" y="8" width="2.2" height="4" rx="1.1" fill="currentColor" />
+    <span className={cn("inline-flex items-center gap-2.5", className)}>
+      <svg viewBox="0 0 22 22" className="h-5 w-5 shrink-0 text-gold" aria-hidden>
+        <circle cx="11" cy="11" r="10.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <rect x="6" y="9" width="1.8" height="4" rx="0.9" fill="currentColor" />
+        <rect x="9.1" y="6.5" width="1.8" height="9" rx="0.9" fill="currentColor" />
+        <rect x="12.2" y="8" width="1.8" height="6" rx="0.9" fill="currentColor" />
+        <rect x="15.2" y="9.75" width="1.6" height="2.5" rx="0.8" fill="currentColor" />
       </svg>
-      <span className="font-display text-[22px] font-medium leading-none tracking-tight">Chamora</span>
+      <span className="font-display text-[23px] leading-none tracking-[-0.01em]">Charmora</span>
     </span>
   );
 }

@@ -9,7 +9,7 @@ import type { DocumentBlock, SpeechSegment } from "@/lib/types";
 
 /** Only this many paragraphs are in the DOM at once, so long books stay fast. */
 const WINDOW_SIZE = 140;
-const SIZES = ["text-[17px]", "text-[19px]", "text-[21px]"] as const;
+const SIZES = ["text-[16px]", "text-[18px]", "text-[20px]"] as const;
 
 export function ReaderPanel() {
   const document = useAppStore((s) => s.document);
@@ -66,11 +66,36 @@ export function ReaderPanel() {
     });
   }, [activeBlockIndex, orderedBlocks.length]);
 
-  // Keep the spoken sentence in view while playing; leave the page alone otherwise.
+  // When the reader scrolls by hand, stop following for a few seconds so the
+  // page doesn't get yanked back to the spoken sentence mid-scroll.
+  const manualScrollUntil = React.useRef(0);
   React.useEffect(() => {
-    if (follow && state === "playing" && activeRef.current) {
-      activeRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
+    const onManual = () => {
+      manualScrollUntil.current = performance.now() + 6000;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) onManual();
+    };
+    window.addEventListener("wheel", onManual, { passive: true });
+    window.addEventListener("touchmove", onManual, { passive: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("wheel", onManual);
+      window.removeEventListener("touchmove", onManual);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  // Keep the spoken sentence in view while playing, but only if it has left
+  // the comfortable middle of the screen.
+  React.useEffect(() => {
+    const el = activeRef.current;
+    if (!follow || state !== "playing" || !el) return;
+    if (performance.now() < manualScrollUntil.current) return;
+    const rect = el.getBoundingClientRect();
+    const view = window.innerHeight;
+    if (rect.top > view * 0.15 && rect.bottom < view * 0.7) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [currentIndex, follow, state]);
 
   if (!document) return null;
@@ -78,7 +103,7 @@ export function ReaderPanel() {
   if (orderedBlocks.length === 0) {
     return (
       <div className="py-16 text-center text-muted-foreground">
-        <p className="font-display text-xl text-foreground">Nothing queued to read.</p>
+        <p className="font-display text-2xl text-foreground">Nothing queued to read.</p>
         <p className="mt-2 text-sm">Pick at least one chapter in the Chapters tab.</p>
       </div>
     );
@@ -100,7 +125,7 @@ export function ReaderPanel() {
                 onClick={() => setSize(i)}
                 aria-pressed={size === i}
                 className={cn(
-                  "px-1.5 font-display leading-none transition-colors",
+                  "px-1.5 font-reading leading-none transition-colors",
                   i === 0 ? "text-[13px]" : i === 1 ? "text-[16px]" : "text-[19px]",
                   size === i ? "text-foreground" : "text-muted-foreground/60 hover:text-foreground",
                 )}
@@ -121,7 +146,7 @@ export function ReaderPanel() {
         </div>
       </div>
 
-      <div className={cn("max-w-[68ch] font-display leading-[1.65] text-foreground/90", SIZES[size])}>
+      <div className={cn("max-w-[66ch] font-reading leading-[1.75] text-foreground/90", SIZES[size])}>
         {windowStart > 0 && (
           <p className="mb-6 font-sans text-xs text-muted-foreground">
             {windowStart.toLocaleString()} earlier paragraphs are hidden to keep the page fast.
@@ -144,14 +169,14 @@ export function ReaderPanel() {
 
           if (block.kind === "title") {
             return (
-              <h2 key={block.id} ref={ref} className="mb-5 mt-2 text-[1.7em] font-medium leading-tight text-foreground">
+              <h2 key={block.id} ref={ref} className="mb-6 mt-2 font-display text-[1.9em] leading-[1.1] text-foreground">
                 {text}
               </h2>
             );
           }
           if (block.kind === "heading" || block.kind === "subtitle") {
             return (
-              <h3 key={block.id} ref={ref} className="mb-3 mt-10 text-[1.25em] font-semibold leading-snug text-foreground">
+              <h3 key={block.id} ref={ref} className="mb-3 mt-12 font-display text-[1.4em] leading-snug text-plum dark:text-gold">
                 {text}
               </h3>
             );
@@ -166,7 +191,7 @@ export function ReaderPanel() {
           }
           if (block.kind === "quote") {
             return (
-              <blockquote key={block.id} ref={ref} className="my-5 border-l border-foreground/30 pl-5 italic">
+              <blockquote key={block.id} ref={ref} className="my-6 border-l-2 border-gold pl-5 italic">
                 {text}
               </blockquote>
             );

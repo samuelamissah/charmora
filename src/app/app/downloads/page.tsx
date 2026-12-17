@@ -26,7 +26,7 @@ export default function DownloadsPage() {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="font-display text-4xl font-medium tracking-tight">Downloads</h1>
+      <h1 className="font-display text-[2.6rem] leading-[1.05] text-plum dark:text-foreground tracking-[-0.01em]">Downloads</h1>
       <p className="mt-2 max-w-2xl text-[15px] text-muted-foreground">
         Audio you&apos;ve exported. The files themselves were saved to your downloads folder; this page can re-download
         them until you close the tab.
