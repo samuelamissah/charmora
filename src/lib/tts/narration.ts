@@ -1,0 +1,477 @@
+/**
+ * NarrationController — orchestrates text-to-speech synthesis and playback.
+ *
+ * Design goals:
+ *  • Never block the UI: synthesis runs in a Web Worker (Kokoro) or off-thread
+ *    (Web Speech), and audio is scheduled through the Web Audio API.
+ *  • Stream, don't buffer: segments are synthesised on demand with a small
+ *    read-ahead window, so a 300-page book plays in constant memory.
+ *  • Resume-friendly: playback position is a segment index, which is cheap to
+ *    persist to localStorage.
+ */
+import type { SpeechSegment, SynthesisSettings } from "@/lib/types";
+import { pitchShift } from "./audio";
+import { KokoroEngine, type ModelProgress } from "./engine";
+import { getKokoroEngine } from "./engine";
+import {
+  cancelWebSpeech,
+  isWebSpeechSupported,
+  pauseWebSpeech,
+  resumeWebSpeech,
+  speak,
+} from "./webspeech";
+
+export type NarrationState = "idle" | "loading" | "ready" | "playing" | "paused" | "error";
+
+export interface NarrationCallbacks {
+  onState?: (state: NarrationState, message?: string) => void;
+  onSegment?: (index: number) => void;
+  onProgress?: (info: { currentTime: number; duration: number; segmentProgress: number }) => void;
+  onModelProgress?: (progress: ModelProgress) => void;
+  onSynthesis?: (info: { done: number; total: number }) => void;
+  onError?: (message: string) => void;
+}
+
+interface CachedAudio {
+  samples: Float32Array;
+  sampleRate: number;
+  duration: number;
+}
+
+const READ_AHEAD = 2;
+
+export class NarrationController {
+  private engine: KokoroEngine = getKokoroEngine();
+  private audioCtx: AudioContext | null = null;
+  private source: AudioBufferSourceNode | null = null;
+  private segments: SpeechSegment[] = [];
+  private settings: SynthesisSettings;
+  private callbacks: NarrationCallbacks = {};
+  private cache = new Map<number, CachedAudio>();
+  private inflight = new Map<number, Promise<CachedAudio>>();
+  private index = 0;
+  private state: NarrationState = "idle";
+  private token = 0;
+  private startedAt = 0;
+  private elapsedBeforeSegment = 0;
+  private modelLoading: Promise<void> | null = null;
+  private utterance: SpeechSynthesisUtterance | null = null;
+
+  constructor(settings: SynthesisSettings) {
+    this.settings = settings;
+  }
+
+  setCallbacks(callbacks: NarrationCallbacks) {
+    this.callbacks = callbacks;
+  }
+
+  setSettings(settings: SynthesisSettings) {
+    const voiceChanged = settings.voiceId !== this.settings.voiceId;
+    const engineChanged = settings.engine !== this.settings.engine;
+    this.settings = settings;
+    if (voiceChanged || engineChanged) {
+      this.cache.clear();
+      this.inflight.clear();
+    }
+  }
+
+  getSettings() {
+    return this.settings;
+  }
+
+  /** Replace the segment list (e.g. after selecting chapters). */
+  setSegments(segments: SpeechSegment[], startIndex = 0) {
+    this.stop();
+    this.segments = segments;
+    this.index = Math.min(Math.max(0, startIndex), Math.max(0, segments.length - 1));
+    this.cache.clear();
+    this.inflight.clear();
+    this.elapsedBeforeSegment = this.estimateDurationUpTo(this.index);
+    this.callbacks.onSegment?.(this.index);
+    this.setState("ready");
+  }
+
+  getSegments() {
+    return this.segments;
+  }
+
+  getIndex() {
+    return this.index;
+  }
+
+  getState() {
+    return this.state;
+  }
+
+  async ensureModel(): Promise<void> {
+    if (this.settings.engine !== "kokoro") return;
+    if (this.modelLoading) return this.modelLoading;
+    this.setState("loading", "Loading the neural voice model (first run only)");
+    this.modelLoading = this.engine
+      .init((p) => this.callbacks.onModelProgress?.(p))
+      .then(() => {
+        this.setState("ready");
+      })
+      .catch((error: Error) => {
+        this.modelLoading = null;
+        this.setState("error", error.message);
+        this.callbacks.onError?.(error.message);
+        throw error;
+      });
+    return this.modelLoading;
+  }
+
+  async play(fromIndex?: number) {
+    if (this.segments.length === 0) return;
+    if (fromIndex !== undefined) {
+      this.index = Math.min(Math.max(0, fromIndex), this.segments.length - 1);
+      this.elapsedBeforeSegment = this.estimateDurationUpTo(this.index);
+      this.callbacks.onSegment?.(this.index);
+    }
+
+    if (this.state === "paused" && this.settings.engine === "kokoro") {
+      await this.audioCtx?.resume();
+      this.restartClock();
+      this.setState("playing");
+      return;
+    }
+    if (this.state === "paused" && this.settings.engine === "webspeech") {
+      resumeWebSpeech();
+      this.restartClock();
+      this.setState("playing");
+      return;
+    }
+
+    try {
+      await this.ensureModel();
+    } catch {
+      return;
+    }
+    this.setState("playing");
+    this.restartClock();
+    this.token += 1;
+    const token = this.token;
+    void this.pump(token);
+  }
+
+  pause() {
+    if (this.state !== "playing") return;
+    if (this.settings.engine === "webspeech") {
+      pauseWebSpeech();
+    } else {
+      void this.audioCtx?.suspend();
+      this.accumulateElapsed();
+    }
+    this.setState("paused");
+  }
+
+  stop() {
+    this.token += 1;
+    this.source?.stop();
+    this.source = null;
+    cancelWebSpeech();
+    this.utterance = null;
+    if (this.audioCtx?.state === "suspended") void this.audioCtx.resume();
+    if (this.state === "playing" || this.state === "paused" || this.state === "loading") {
+      this.setState("ready");
+    }
+  }
+
+  skipForward() {
+    this.seekTo(this.index + 1);
+  }
+
+  skipBackward() {
+    this.seekTo(this.index - 1);
+  }
+
+  seekTo(index: number) {
+    const target = Math.min(Math.max(0, index), this.segments.length - 1);
+    const wasPlaying = this.state === "playing";
+    this.token += 1;
+    this.source?.stop();
+    this.source = null;
+    cancelWebSpeech();
+    this.index = target;
+    this.elapsedBeforeSegment = this.estimateDurationUpTo(target);
+    this.callbacks.onSegment?.(target);
+    if (wasPlaying) {
+      this.token += 1;
+      const token = this.token;
+      void this.pump(token);
+    } else {
+      this.setState("ready");
+    }
+  }
+
+  dispose() {
+    this.stop();
+    this.cache.clear();
+    this.inflight.clear();
+    void this.audioCtx?.close();
+    this.audioCtx = null;
+  }
+
+  /* --------------------------- internals --------------------------- */
+
+  private async pump(token: number) {
+    while (token === this.token && this.index < this.segments.length) {
+      const index = this.index;
+      this.callbacks.onSegment?.(index);
+
+      if (this.settings.engine === "webspeech") {
+        await this.speakSegmentWebSpeech(index, token);
+      } else {
+        await this.playSegmentKokoro(index, token);
+      }
+
+      if (token !== this.token) return;
+      // Read-ahead so the next segment is ready before we need it.
+      for (let i = 1; i <= READ_AHEAD; i += 1) this.prefetch(index + i);
+
+      if (this.settings.gap > 0) {
+        await delay(this.settings.gap * 1000);
+      }
+      if (token !== this.token) return;
+
+      this.elapsedBeforeSegment += this.estimateSegmentDuration(index);
+      this.index += 1;
+      this.callbacks.onSynthesis?.({ done: this.index, total: this.segments.length });
+    }
+
+    if (token === this.token && this.index >= this.segments.length) {
+      this.setState("ready");
+    }
+  }
+
+  private async playSegmentKokoro(index: number, token: number) {
+    const audio = await this.getAudio(index);
+    if (token !== this.token) return;
+    const ctx = this.audioContext();
+    const samples = this.applyPitch(audio.samples);
+    const buffer = ctx.createBuffer(1, samples.length, audio.sampleRate);
+    buffer.getChannelData(0).set(samples);
+
+    await new Promise<void>((resolve) => {
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(ctx.destination);
+      node.onended = () => {
+        if (this.source === node) this.source = null;
+        resolve();
+      };
+      this.source = node;
+      this.startedAt = ctx.currentTime;
+      this.segmentDuration = buffer.duration;
+      this.segmentElapsedBase = this.elapsedBeforeSegment;
+      node.start();
+      this.tickProgress(token, buffer.duration);
+    });
+  }
+
+  private segmentDuration = 0;
+  private segmentElapsedBase = 0;
+
+  private async speakSegmentWebSpeech(index: number, token: number) {
+    if (!isWebSpeechSupported()) {
+      const message = "This browser does not support the Web Speech API.";
+      this.setState("error", message);
+      this.callbacks.onError?.(message);
+      this.token += 1;
+      return;
+    }
+    const segment = this.segments[index];
+    const estimated = this.estimateSegmentDuration(index);
+    this.segmentDuration = estimated;
+    this.segmentElapsedBase = this.elapsedBeforeSegment;
+
+    await new Promise<void>((resolve) => {
+      const startedAt = performance.now();
+      const handle = speak(segment.text, {
+        voiceId: this.settings.voiceId,
+        lang: undefined,
+        rate: this.settings.speed,
+        pitch: this.settings.pitch,
+        onStart: () => {
+          this.startedAt = performance.now();
+          this.tickProgressWebSpeech(token, startedAt);
+        },
+        onEnd: () => resolve(),
+        onError: (error) => {
+          if (token === this.token && error !== "interrupted" && error !== "canceled") {
+            this.callbacks.onError?.(`Speech error: ${error}`);
+          }
+          resolve();
+        },
+      });
+      this.utterance = handle;
+    });
+  }
+
+  private tickProgressWebSpeech(token: number, startedAt: number) {
+    const step = () => {
+      if (token !== this.token) return;
+      const elapsed = (performance.now() - startedAt) / 1000;
+      const segmentProgress = this.segmentDuration > 0 ? Math.min(1, elapsed / this.segmentDuration) : 0;
+      this.emitProgress(segmentProgress, elapsed);
+      if (segmentProgress < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  private tickProgress(token: number, duration: number) {
+    const step = () => {
+      if (token !== this.token || !this.audioCtx) return;
+      const elapsed = Math.max(0, this.audioCtx.currentTime - this.startedAt);
+      const segmentProgress = duration > 0 ? Math.min(1, elapsed / duration) : 0;
+      this.emitProgress(segmentProgress, elapsed);
+      if (segmentProgress < 1 && this.source) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  private emitProgress(segmentProgress: number, elapsedInSegment: number) {
+    const currentTime = this.segmentElapsedBase + elapsedInSegment;
+    const duration = this.totalDuration();
+    this.callbacks.onProgress?.({ currentTime: Math.min(currentTime, duration), duration, segmentProgress });
+  }
+
+  private applyPitch(samples: Float32Array): Float32Array {
+    if (Math.abs(this.settings.pitch - 1) < 0.01) return samples;
+    return pitchShift(samples, this.settings.pitch);
+  }
+
+  private prefetch(index: number) {
+    if (index < 0 || index >= this.segments.length) return;
+    if (this.cache.has(index) || this.inflight.has(index)) return;
+    if (this.settings.engine !== "kokoro") return;
+    void this.getAudio(index).catch(() => undefined);
+  }
+
+  private getAudio(index: number): Promise<CachedAudio> {
+    const cached = this.cache.get(index);
+    if (cached) return Promise.resolve(cached);
+    const existing = this.inflight.get(index);
+    if (existing) return existing;
+
+    const segment = this.segments[index];
+    const promise = this.engine
+      .synthesize(segment.text, this.settings.voiceId, this.settings.speed)
+      .then((result) => {
+        const audio: CachedAudio = {
+          samples: result.samples,
+          sampleRate: result.sampleRate,
+          duration: result.duration,
+        };
+        this.cache.set(index, audio);
+        this.inflight.delete(index);
+        return audio;
+      })
+      .catch((error) => {
+        this.inflight.delete(index);
+        throw error;
+      });
+
+    this.inflight.set(index, promise);
+    return promise;
+  }
+
+  private audioContext(): AudioContext {
+    if (!this.audioCtx) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.audioCtx = new Ctor();
+    }
+    if (this.audioCtx.state === "suspended") void this.audioCtx.resume();
+    return this.audioCtx;
+  }
+
+  private restartClock() {
+    this.accumulateElapsed();
+  }
+
+  private accumulateElapsed() {
+    this.elapsedBeforeSegment = Math.max(this.elapsedBeforeSegment, this.segmentElapsedBase);
+  }
+
+  /** Estimated duration of a single segment at the current speed. */
+  estimateSegmentDuration(index: number): number {
+    const segment = this.segments[index];
+    if (!segment) return 0;
+    const words = segment.text.trim().split(/\s+/).filter(Boolean).length || 1;
+    const perWord = 0.36 / Math.max(0.5, this.settings.speed);
+    return Math.max(0.6, words * perWord) + this.settings.gap;
+  }
+
+  estimateDurationUpTo(index: number): number {
+    let total = 0;
+    for (let i = 0; i < index; i += 1) total += this.cache.get(i)?.duration ?? this.estimateSegmentDuration(i);
+    return total;
+  }
+
+  totalDuration(): number {
+    let total = 0;
+    for (let i = 0; i < this.segments.length; i += 1) {
+      total += this.cache.get(i)?.duration ?? this.estimateSegmentDuration(i);
+    }
+    return total;
+  }
+
+  /** Synthesise every segment (used for full export) yielding each chunk. */
+  async *synthesizeAll(token = ++this.token): AsyncGenerator<CachedAudio & { index: number }> {
+    yield* this.synthesizeRange(0, this.segments.length, token);
+  }
+
+  /**
+   * Synthesise a contiguous range of segments, yielding each chunk in order.
+   * Cancellable through `stop()` (which bumps the internal token).
+   */
+  async *synthesizeRange(
+    from: number,
+    to: number,
+    token = ++this.token,
+  ): AsyncGenerator<CachedAudio & { index: number }> {
+    const start = Math.max(0, from);
+    const end = Math.min(this.segments.length, to);
+    let done = 0;
+    for (let i = start; i < end; i += 1) {
+      if (token !== this.token) return;
+      const audio = await this.getAudio(i);
+      done += 1;
+      this.callbacks.onSynthesis?.({ done, total: end - start });
+      yield { ...audio, index: i };
+      // Yield to the event loop so progress can paint.
+      if (done % 4 === 0) await delay(0);
+    }
+  }
+
+  getCachedSegments(): CachedAudio[] {
+    const out: CachedAudio[] = [];
+    for (let i = 0; i < this.segments.length; i += 1) {
+      const audio = this.cache.get(i);
+      if (audio) out.push(audio);
+    }
+    return out;
+  }
+
+  /** Free a cached segment's PCM once it has been exported or is no longer needed. */
+  evict(index: number) {
+    this.cache.delete(index);
+  }
+
+  evictAll() {
+    this.cache.clear();
+  }
+
+  getCacheFor(indices: number[]): CachedAudio[] {
+    return indices.map((i) => this.cache.get(i)).filter((a): a is CachedAudio => !!a);
+  }
+
+  private setState(state: NarrationState, message?: string) {
+    this.state = state;
+    this.callbacks.onState?.(state, message);
+  }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}

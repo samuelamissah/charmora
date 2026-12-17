@@ -1,0 +1,149 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+    --font-mono: Consolas, "Liberation Mono", monospace;
+
+    --background: 42 32% 96%;
+    --foreground: 26 16% 17%;
+    --card: 42 36% 99%;
+    --card-foreground: 26 16% 17%;
+    --popover: 42 36% 99%;
+    --popover-foreground: 26 16% 17%;
+    --primary: 15 48% 39%;
+    --primary-foreground: 42 36% 99%;
+    --secondary: 39 22% 91%;
+    --secondary-foreground: 26 16% 17%;
+    --muted: 39 22% 91%;
+    --muted-foreground: 27 8% 44%;
+    --accent: 17 35% 91%;
+    --accent-foreground: 15 48% 30%;
+    --destructive: 0 64% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 35 17% 83%;
+    --input: 35 17% 83%;
+    --ring: 15 48% 39%;
+    --radius: 0.55rem;
+
+    --surface-1: 42 36% 99%;
+    --surface-2: 40 28% 94%;
+  }
+
+  .dark {
+    --background: 27 12% 11%;
+    --foreground: 40 25% 92%;
+    --card: 27 12% 14%;
+    --card-foreground: 40 25% 92%;
+    --popover: 27 12% 14%;
+    --popover-foreground: 40 25% 92%;
+    --primary: 16 52% 62%;
+    --primary-foreground: 25 18% 10%;
+    --secondary: 27 10% 20%;
+    --secondary-foreground: 40 25% 92%;
+    --muted: 27 10% 20%;
+    --muted-foreground: 35 10% 67%;
+    --accent: 16 23% 24%;
+    --accent-foreground: 18 47% 83%;
+    --destructive: 0 58% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 28 10% 27%;
+    --input: 28 10% 27%;
+    --ring: 16 52% 62%;
+
+    --surface-1: 27 12% 14%;
+    --surface-2: 27 12% 11%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+    font-variation-settings: "opsz" 32;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.22);
+  }
+
+  /* Refined scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.28);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.45);
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  .glass {
+    background: hsl(var(--background) / 0.97);
+  }
+
+  .hairline {
+    box-shadow: inset 0 0 0 1px hsl(var(--border));
+  }
+
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: hsl(var(--muted));
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .animation-delay-100 {
+    animation-delay: 100ms;
+  }
+  .animation-delay-200 {
+    animation-delay: 200ms;
+  }
+  .animation-delay-300 {
+    animation-delay: 300ms;
+  }
+  .animation-delay-500 {
+    animation-delay: 500ms;
+  }
+}
+
+@keyframes pulse-bar {
+  from {
+    transform: scaleY(0.7);
+  }
+  to {
+    transform: scaleY(1.1);
+  }
+}
