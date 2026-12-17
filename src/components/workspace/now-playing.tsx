@@ -118,12 +118,13 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
             {/* Cover + controls */}
             <div
               className={cn(
-                "flex min-h-0 flex-col justify-center",
+                "no-scrollbar flex min-h-0 flex-col justify-center overflow-y-auto",
                 mobileView === "text" && "max-lg:hidden",
               )}
             >
               <div
-                className="flex justify-center lg:justify-start"
+                // Phones held sideways have no room for the cover; the controls matter more.
+                className="flex shrink-0 justify-center lg:justify-start [@media(max-height:480px)]:hidden"
                 onTouchStart={onTouchStart}
                 onTouchMove={onTouchMove}
                 onTouchEnd={onTouchEnd}
@@ -141,9 +142,9 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
                 />
               </div>
 
-              <div className="mt-8 flex items-end justify-between gap-4">
+              <div className="mt-8 flex items-end justify-between gap-4 [@media(max-height:480px)]:mt-0">
                 <div className="min-w-0">
-                  <p className="flex items-center gap-2.5 font-display text-[1.75rem] leading-tight">
+                  <p className="flex items-center gap-2.5 font-display text-[clamp(1.35rem,5vw,1.75rem)] leading-tight">
                     {state === "playing" && <Equaliser className="h-4" />}
                     <span className="truncate">{chapter?.title ?? title}</span>
                   </p>
@@ -158,7 +159,7 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
 
               <SeekBar size="lg" className="mt-6" />
 
-              <div className="mt-4 flex items-center justify-center gap-2 sm:gap-5">
+              <div className="mt-4 flex items-center justify-center gap-1 min-[380px]:gap-2 sm:gap-5">
                 <ChapterButton direction="previous" size="lg" />
                 <SkipSecondsButton direction="back" size="lg" />
                 <PlayButton size="lg" />
@@ -261,7 +262,7 @@ function Lyrics() {
                 }}
                 aria-current={isCurrent ? "true" : undefined}
                 className={cn(
-                  "block w-full rounded-md py-1.5 text-left font-reading text-[22px] leading-[1.4] transition-[color,opacity] duration-500 hover:text-plum-foreground sm:text-[28px]",
+                  "block w-full rounded-md py-1.5 text-left font-reading text-[clamp(19px,4.6vw,28px)] leading-[1.4] transition-[color,opacity] duration-500 hover:text-plum-foreground",
                   newParagraph && !newChapter && "mt-6",
                   isCurrent
                     ? "text-plum-foreground"

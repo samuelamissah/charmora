@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { ChevronUp, Loader2 } from "lucide-react";
 
 import { DocumentCover } from "@/components/document-cover";
@@ -121,9 +122,15 @@ export function AudioPlayer() {
     };
   }, [play, pause, skipSeconds, previousChapter, nextChapter]);
 
-  return (
+  // Rendered into <body> so no transformed or overflow-clipped ancestor can
+  // pull it out of its place at the bottom of the screen.
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
+  if (!mounted || !document) return null;
+
+  return createPortal(
     <>
-      <div className="fixed inset-x-0 bottom-0 z-30 bg-plum text-plum-foreground shadow-[0_-10px_30px_-18px_rgba(42,22,34,0.6)]">
+      <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 border-b border-white/10 bg-plum md:bottom-0 md:border-b-0 text-plum-foreground shadow-[0_-10px_30px_-18px_rgba(42,22,34,0.6)]">
         {(isLoading || state === "error") && (
           <div className="border-b border-white/10 px-4 py-2 text-xs sm:px-8">
             <div className="mx-auto flex max-w-[1320px] items-center gap-3">
@@ -148,7 +155,9 @@ export function AudioPlayer() {
               ) : (
                 <>
                   <span className="text-[#F3B7A8]">
-                    The voice model didn&apos;t load: {statusMessage || "unknown error"}.
+                    {settings.engine === "groq"
+                      ? `The Cloud voice stopped: ${statusMessage || "unknown error"}`
+                      : `The voice model didn't load: ${statusMessage || "unknown error"}.`}
                   </span>
                   <button
                     type="button"
@@ -163,7 +172,7 @@ export function AudioPlayer() {
           </div>
         )}
 
-        <div className="mx-auto grid max-w-[1320px] grid-cols-[auto_1fr_auto] items-center gap-x-4 px-4 py-3 sm:gap-x-6 sm:px-8 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <div className="mx-auto grid max-w-[1320px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 sm:py-3 sm:gap-x-6 sm:px-8 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-8">
           {/* Now playing: opens the full-screen view */}
           <button
             type="button"
@@ -194,7 +203,7 @@ export function AudioPlayer() {
           </button>
 
           {/* Transport + seek */}
-          <div className="order-first flex flex-col items-center md:order-none md:w-[min(46vw,520px)]">
+          <div className="order-first flex flex-col items-center md:order-none md:w-[min(40vw,520px)]">
             <div className="flex items-center gap-1 sm:gap-2">
               <ChapterButton direction="previous" className="hidden md:grid" />
               <SkipSecondsButton direction="back" />
@@ -215,7 +224,7 @@ export function AudioPlayer() {
               onClick={cycleSpeed}
               title="Reading speed"
               aria-label={`Reading speed ${settings.speed}x. Click to change.`}
-              className="hidden h-8 min-w-[3.25rem] rounded-full border border-white/20 px-2 font-mono text-xs tabular-nums transition-colors hover:border-gold hover:text-gold sm:block"
+              className="hidden h-8 min-w-[3.25rem] rounded-full border border-white/20 px-2 font-mono text-xs tabular-nums transition-colors hover:border-gold hover:text-gold lg:block"
             >
               {Number(settings.speed.toFixed(2))}×
             </button>
@@ -228,7 +237,8 @@ export function AudioPlayer() {
         </div>
 
         {/* Clear the iPhone home indicator when installed */}
-        <div className="h-[env(safe-area-inset-bottom)]" />
+        {/* On phones the tab bar below already covers the home-indicator area. */}
+        <div className="hidden h-[env(safe-area-inset-bottom)] md:block" />
         {/* Mobile progress line */}
         <div className="h-[3px] bg-white/10 md:hidden">
           <div className="h-full bg-gold" style={{ width: `${overall * 100}%` }} />
@@ -236,6 +246,7 @@ export function AudioPlayer() {
       </div>
 
       <NowPlaying open={expanded} onOpenChange={setExpanded} />
-    </>
+    </>,
+    window.document.body,
   );
 }

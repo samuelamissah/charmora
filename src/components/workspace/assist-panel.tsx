@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -32,10 +33,11 @@ export function AssistPanel() {
   const [summary, setSummary] = React.useState<{ docId: string; text: string } | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
 
+  const groqKey = useAppStore((s) => s.groqKey);
   React.useEffect(() => {
     void getAiStatus().then(setStatus);
-    return () => abortRef.current?.abort();
-  }, []);
+  }, [groqKey]);
+  React.useEffect(() => () => abortRef.current?.abort(), []);
 
   const selected = React.useMemo(() => new Set(selectedChapterIds), [selectedChapterIds]);
   const selectedChars = React.useMemo(
@@ -52,15 +54,17 @@ export function AssistPanel() {
   if (!status.enabled) {
     return (
       <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
-        <p className="text-foreground">AI tools aren&apos;t switched on for this site.</p>
+        <p className="text-foreground">Add a Groq key to use these tools.</p>
         <p>
-          Tidying up messy text and summarising use Groq&apos;s free API. To turn them on, create a key at{" "}
+          Tidying up messy text and summarising run on Groq&apos;s free API. Create a key at{" "}
           <a className="link text-foreground" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">
             console.groq.com
           </a>{" "}
-          and add it as <code className="font-mono text-xs text-foreground">GROQ_API_KEY</code> in{" "}
-          <code className="font-mono text-xs text-foreground">.env.local</code> or your Vercel project settings.
+          and paste it in Settings. It stays in this browser.
         </p>
+        <Button asChild size="sm" variant="outline">
+          <Link href="/app/settings">Open Settings</Link>
+        </Button>
       </div>
     );
   }

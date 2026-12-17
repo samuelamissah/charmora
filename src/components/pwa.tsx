@@ -72,14 +72,14 @@ export function InstallButton({ className }: { className?: string }) {
         className="flex h-8 items-center gap-1.5 rounded-full border border-white/20 px-3 text-xs transition-colors hover:border-gold hover:text-gold"
       >
         <Download className="h-3.5 w-3.5" />
-        Install app
+        <span className="sr-only sm:not-sr-only">Install app</span>
       </button>
 
       {iosHelp && (
         <div
           role="dialog"
           aria-label="Add Charmora to your Home Screen"
-          className="absolute right-0 top-11 z-50 w-72 rounded-lg border border-border bg-popover p-4 text-sm text-popover-foreground shadow-xl"
+          className="absolute right-0 top-11 z-50 w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-border bg-popover p-4 text-sm text-popover-foreground shadow-xl"
         >
           <button
             type="button"

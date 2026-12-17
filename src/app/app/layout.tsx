@@ -3,26 +3,30 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
+import { AudioLines, Download, Library, Mic2, Settings } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wordmark";
 import { InstallButton } from "@/components/pwa";
 import { NarrationProvider } from "@/hooks/use-narration";
+import { AudioPlayer } from "@/components/workspace/audio-player";
+import { useAppStore } from "@/lib/store/app-store";
+import { useMounted } from "@/hooks/use-mounted";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/app/workspace", label: "Listen" },
-  { href: "/app", label: "Library", exact: true },
-  { href: "/app/voices", label: "Voices" },
-  { href: "/app/downloads", label: "Downloads" },
+  { href: "/app/workspace", label: "Listen", icon: AudioLines },
+  { href: "/app", label: "Library", exact: true, icon: Library },
+  { href: "/app/voices", label: "Voices", icon: Mic2 },
+  { href: "/app/downloads", label: "Downloads", icon: Download },
+  { href: "/app/settings", label: "Settings", icon: Settings },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [open, setOpen] = React.useState(false);
-
-  React.useEffect(() => setOpen(false), [pathname]);
+  // Gate on mount: the saved document only exists in the browser, not on the server render.
+  const mounted = useMounted();
+  const hasDocument = useAppStore((s) => Boolean(s.document)) && mounted;
 
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -30,7 +34,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 bg-plum pt-[env(safe-area-inset-top)] text-plum-foreground">
-        <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-10 px-4 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-4 px-4 sm:px-8 md:gap-10">
           <Link href="/" aria-label="Charmora home">
             <Wordmark />
           </Link>
@@ -59,39 +63,55 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </span>
             <InstallButton className="mr-1" />
             <ThemeToggle className="text-plum-muted hover:bg-white/10 hover:text-plum-foreground" />
-            <button
-              type="button"
-              className="grid h-9 w-9 place-items-center rounded-md text-plum-muted hover:bg-white/10 hover:text-plum-foreground md:hidden"
-              onClick={() => setOpen((v) => !v)}
-              aria-expanded={open}
-              aria-label={open ? "Close menu" : "Open menu"}
-            >
-              {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
           </div>
         </div>
 
-        {open && (
-          <nav className="border-t border-white/10 px-4 py-2 md:hidden" aria-label="App">
-            {NAV.map(({ href, label, exact }) => (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  "block py-2.5 text-[15px]",
-                  isActive(href, exact) ? "text-gold" : "text-plum-muted",
-                )}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
-        )}
       </header>
 
-      <main className="mx-auto w-full max-w-[1320px] animate-rise px-4 py-8 sm:px-8 sm:py-12">
-        <NarrationProvider>{children}</NarrationProvider>
-      </main>
+      <NarrationProvider>
+        <main
+          className={cn(
+            "mx-auto w-full max-w-[1320px] animate-rise px-4 py-8 sm:px-8 sm:py-12",
+            // Room for the docked player so it never covers the end of the page.
+            // Phones: room for the tab bar, plus the player when there is one.
+            hasDocument
+              ? "pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-[calc(9rem+env(safe-area-inset-bottom))]"
+              : "pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12",
+          )}
+        >
+          {children}
+        </main>
+        {/* Persists across Listen, Library, Voices and Downloads, like a music app. */}
+        <AudioPlayer />
+      </NarrationProvider>
+
+      {/* Phones: app sections as a tab bar at the thumb, like a music app. */}
+      <nav
+        aria-label="App"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-plum pb-[env(safe-area-inset-bottom)] text-plum-foreground md:hidden"
+      >
+        <ul className="mx-auto grid h-[3.75rem] max-w-md grid-cols-5">
+          {NAV.map(({ href, label, exact, icon: Icon }) => {
+            const active = isActive(href, exact);
+            return (
+              <li key={href}>
+                <Link
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative flex h-full flex-col items-center justify-center gap-1 text-[10.5px] tracking-wide transition-colors",
+                    active ? "text-gold" : "text-plum-muted active:text-plum-foreground",
+                  )}
+                >
+                  {active && <span className="absolute inset-x-5 top-0 h-[2px] bg-gold" aria-hidden />}
+                  <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2 : 1.6} />
+                  {label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
     </div>
   );
 }

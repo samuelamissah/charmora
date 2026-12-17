@@ -2,6 +2,9 @@
 
 import * as React from "react";
 
+import { Loader2, Play } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { useNarrationActions, useNarrationStatus } from "@/hooks/use-narration";
 import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
@@ -14,7 +17,7 @@ const SIZES = ["text-[16px]", "text-[18px]", "text-[20px]"] as const;
 export function ReaderPanel() {
   const document = useAppStore((s) => s.document);
   const segments = useAppStore((s) => s.segments);
-  const { currentSegment, currentIndex, state } = useNarrationStatus();
+  const { currentSegment, currentIndex, state, modelProgress } = useNarrationStatus();
   const { seekTo, play } = useNarrationActions();
   const [follow, setFollow] = React.useState(true);
   const [size, setSize] = React.useState(1);
@@ -122,6 +125,12 @@ export function ReaderPanel() {
     el.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [currentIndex, follow, state]);
 
+  // Clicking a sentence reads from it: jumps while playing, starts playback otherwise.
+  const readFrom = React.useCallback(
+    (index: number) => (state === "playing" ? seekTo(index) : play(index)),
+    [state, seekTo, play],
+  );
+
   if (!document) return null;
 
   if (orderedBlocks.length === 0) {
@@ -138,7 +147,33 @@ export function ReaderPanel() {
 
   return (
     <article className="min-w-0">
-      <div className="mb-6 flex items-center gap-4 text-xs text-muted-foreground">
+      {state !== "playing" && (
+        <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Button size="lg" onClick={() => play()} disabled={state === "loading"} className="gap-2.5">
+            {state === "loading" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Play className="h-4 w-4 fill-current" />
+            )}
+            {state === "loading"
+              ? "Preparing the voice"
+              : currentIndex > 0
+                ? "Resume listening"
+                : "Start listening"}
+          </Button>
+          <span className="text-sm text-muted-foreground" aria-live="polite">
+            {state === "loading"
+              ? modelProgress && modelProgress.progress > 0
+                ? `Downloading once, ${Math.round(modelProgress.progress * 100)}%. It starts by itself.`
+                : "Getting the voice ready. It starts by itself."
+              : currentIndex > 0
+                ? `From sentence ${(currentIndex + 1).toLocaleString()} of ${segments.length.toLocaleString()}`
+                : "Or tap any sentence to start reading from it."}
+          </span>
+        </div>
+      )}
+
+      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
         <span>{orderedBlocks.length.toLocaleString()} paragraphs · click any sentence to read from there</span>
         <div className="ml-auto flex items-center gap-3">
           <span className="flex items-center" role="group" aria-label="Text size">
@@ -186,7 +221,7 @@ export function ReaderPanel() {
               segments={blockSegments}
               isActiveBlock={isActive}
               currentSegment={currentSegment}
-              onSeek={seekTo}
+              onSeek={readFrom}
               bookmarked={bookmarked}
             />
           );
@@ -242,14 +277,6 @@ export function ReaderPanel() {
         )}
       </div>
 
-      {state === "idle" && (
-        <p className="mt-10 font-sans text-sm text-muted-foreground">
-          Press play below to start.{" "}
-          <button type="button" className="link text-foreground" onClick={() => play()}>
-            Start reading
-          </button>
-        </p>
-      )}
     </article>
   );
 }

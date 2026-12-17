@@ -49,7 +49,7 @@ export default function LibraryPage() {
               />
             </Link>
             <div className="min-w-0 flex-1">
-              <p className="font-display text-[1.9rem] leading-[1.1] text-plum dark:text-foreground">
+              <p className="font-display text-[clamp(1.5rem,5.5vw,1.9rem)] leading-[1.1] text-plum [overflow-wrap:anywhere] dark:text-foreground">
                 {document.metadata.title || document.name.replace(/\.[^.]+$/, "")}
               </p>
               <p className="mt-1.5 text-sm text-muted-foreground">
@@ -96,7 +96,7 @@ export default function LibraryPage() {
                 <span className="w-10 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
                   {Math.round(entry.ratio * 100)}%
                 </span>
-                <span className="w-24 shrink-0 text-right text-xs text-muted-foreground">
+                <span className="hidden w-24 shrink-0 text-right text-xs text-muted-foreground sm:block">
                   {formatRelativeTime(entry.updatedAt)}
                 </span>
               </li>
@@ -132,7 +132,7 @@ export default function LibraryPage() {
                 <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
                   {formatDuration(item.duration)} · {formatBytes(item.size)}
                 </span>
-                <span className="w-24 shrink-0 text-right text-xs text-muted-foreground">
+                <span className="hidden w-24 shrink-0 text-right text-xs text-muted-foreground sm:block">
                   {formatRelativeTime(item.createdAt)}
                 </span>
               </li>

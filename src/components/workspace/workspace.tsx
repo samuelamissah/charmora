@@ -4,7 +4,6 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { UploadZone } from "./upload-zone";
-import { AudioPlayer } from "./audio-player";
 import { ReaderPanel } from "./reader-panel";
 import { ChapterList } from "./chapter-list";
 import { VoicePicker } from "./voice-picker";
@@ -96,7 +95,7 @@ export function Workspace() {
   const title = document.metadata.title || document.name.replace(/\.[^.]+$/, "");
 
   return (
-    <div className="pb-40">
+    <div>
       {/* Document heading */}
       <header className="mb-10 flex flex-col gap-6 border-b border-border pb-8 sm:flex-row sm:items-end sm:gap-8">
         <DocumentCover
@@ -115,7 +114,7 @@ export function Workspace() {
             {document.usedOcr && " · read with OCR"}
             {document.method === "pasted" && " · pasted text"}
           </p>
-          <h1 className="font-display text-[2rem] leading-[1.08] tracking-[-0.01em] text-plum dark:text-foreground sm:text-[2.75rem]">
+          <h1 className="font-display text-[clamp(1.75rem,6vw,2.75rem)] leading-[1.08] tracking-[-0.01em] text-plum [overflow-wrap:anywhere] dark:text-foreground">
             {title}
           </h1>
           {document.metadata.author && (
@@ -234,7 +233,6 @@ export function Workspace() {
         </aside>
       </div>
 
-      <AudioPlayer />
     </div>
   );
 }

@@ -119,7 +119,28 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
         }
       },
       onSynthesis: (info) => setSynthesis(info),
-      onError: (message) => setStatusMessage(message),
+      onError: (message) => {
+        setStatusMessage(message);
+        if (useAppStore.getState().settings.engine === "groq") {
+          toast.error("The Cloud voice stopped", {
+            description: message,
+            action: { label: "Settings", onClick: () => window.location.assign("/app/settings") },
+          });
+        }
+      },
+      onSlow: () => {
+        toast("This device is slow to make the Neural voice", {
+          description: "The Cloud voice plays without the pauses. It needs a free Groq key.",
+          duration: 12000,
+          action: {
+            label: "Use Cloud",
+            onClick: () => {
+              const { setSettings } = useAppStore.getState();
+              setSettings({ engine: "groq", voiceId: "groq:hannah" });
+            },
+          },
+        });
+      },
     });
     return () => controller.setCallbacks({});
   }, [controller]);

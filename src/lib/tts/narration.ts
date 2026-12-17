@@ -13,6 +13,7 @@ import type { SpeechSegment, SynthesisSettings } from "@/lib/types";
 import { pitchShift } from "./audio";
 import { KokoroEngine, type ModelProgress } from "./engine";
 import { getKokoroEngine } from "./engine";
+import { synthesizeGroq } from "./groq-voice";
 import {
   cancelWebSpeech,
   isWebSpeechSupported,
@@ -30,6 +31,8 @@ export interface NarrationCallbacks {
   onModelProgress?: (progress: ModelProgress) => void;
   onSynthesis?: (info: { done: number; total: number }) => void;
   onError?: (message: string) => void;
+  /** The listener keeps waiting for sentences: this device generates speech slower than it plays. */
+  onSlow?: () => void;
 }
 
 interface CachedAudio {
@@ -38,7 +41,10 @@ interface CachedAudio {
   duration: number;
 }
 
-const READ_AHEAD = 2;
+/** Sentences generated ahead of the one playing, so there's no wait between them. */
+const READ_AHEAD = 4;
+/** Sentences kept behind the current one, for instant "previous sentence". */
+const KEEP_BEHIND = 3;
 
 export class NarrationController {
   private engine: KokoroEngine = getKokoroEngine();
@@ -48,12 +54,21 @@ export class NarrationController {
   /** Plays the Web Audio output on phones so it keeps going when the screen locks. */
   private mediaEl: HTMLAudioElement | null = null;
   private elapsedInSegment = 0;
+  /** Real durations of generated sentences; kept after their audio is freed. */
+  private durations = new Map<number, number>();
+  /** Bumped whenever cached audio becomes stale, so late results are discarded. */
+  private generation = 0;
   private source: AudioBufferSourceNode | null = null;
   private segments: SpeechSegment[] = [];
   private settings: SynthesisSettings;
   private callbacks: NarrationCallbacks = {};
   private cache = new Map<number, CachedAudio>();
   private inflight = new Map<number, Promise<CachedAudio>>();
+  /** Cancels a queued sentence that is no longer needed (after a jump). */
+  private aborts = new Map<number, AbortController>();
+  /** How often playback had to wait for speech; used to suggest a faster voice. */
+  private stalls = 0;
+  private slowReported = false;
   private index = 0;
   private state: NarrationState = "idle";
   private token = 0;
@@ -73,10 +88,36 @@ export class NarrationController {
   setSettings(settings: SynthesisSettings) {
     const voiceChanged = settings.voiceId !== this.settings.voiceId;
     const engineChanged = settings.engine !== this.settings.engine;
+    // Kokoro bakes the speed into the audio, so a new speed needs new audio too.
+    const speedChanged = settings.speed !== this.settings.speed;
     this.settings = settings;
-    if (voiceChanged || engineChanged) {
-      this.cache.clear();
-      this.inflight.clear();
+    if (voiceChanged || engineChanged || speedChanged) {
+      this.resetAudio();
+      this.stalls = 0;
+      if (this.state === "playing") {
+        for (let i = 1; i <= READ_AHEAD; i += 1) this.prefetch(this.index + i);
+      }
+    }
+  }
+
+  /** Forget all generated audio and cancel queued work. */
+  private resetAudio() {
+    for (const controller of this.aborts.values()) controller.abort();
+    this.aborts.clear();
+    this.cache.clear();
+    this.inflight.clear();
+    this.durations.clear();
+    this.generation += 1;
+  }
+
+  /** Cancel queued sentences outside the window around `index`. */
+  private cancelOutside(index: number) {
+    for (const [key, controller] of this.aborts) {
+      if (key < index || key > index + READ_AHEAD) {
+        controller.abort();
+        this.aborts.delete(key);
+        this.inflight.delete(key);
+      }
     }
   }
 
@@ -89,8 +130,7 @@ export class NarrationController {
     this.stop();
     this.segments = segments;
     this.index = Math.min(Math.max(0, startIndex), Math.max(0, segments.length - 1));
-    this.cache.clear();
-    this.inflight.clear();
+    this.resetAudio();
     this.elapsedBeforeSegment = this.estimateDurationUpTo(this.index);
     this.callbacks.onSegment?.(this.index);
     this.setState("ready");
@@ -129,17 +169,18 @@ export class NarrationController {
   async play(fromIndex?: number) {
     if (this.segments.length === 0) return;
     // Must happen synchronously inside the user's tap: iOS only unlocks audio there.
-    if (this.settings.engine === "kokoro") this.audioContext();
+    if (this.settings.engine !== "webspeech") this.audioContext();
     if (fromIndex !== undefined) {
       // Jumping somewhere new: drop whatever is paused or playing first,
       // otherwise "resume" below would continue the old sentence.
       if (this.state === "paused" || this.state === "playing") this.haltOutput();
       this.index = Math.min(Math.max(0, fromIndex), this.segments.length - 1);
+      this.cancelOutside(this.index);
       this.elapsedBeforeSegment = this.estimateDurationUpTo(this.index);
       this.callbacks.onSegment?.(this.index);
     }
 
-    if (this.state === "paused" && this.settings.engine === "kokoro") {
+    if (this.state === "paused" && this.settings.engine !== "webspeech") {
       await this.audioCtx?.resume();
       void this.mediaEl?.play().catch(() => undefined);
       this.restartClock();
@@ -203,6 +244,7 @@ export class NarrationController {
     const wasPlaying = this.state === "playing";
     this.haltOutput();
     this.index = target;
+    this.cancelOutside(target);
     this.elapsedInSegment = 0;
     this.elapsedBeforeSegment = this.estimateDurationUpTo(target);
     this.callbacks.onSegment?.(target);
@@ -238,7 +280,7 @@ export class NarrationController {
     let acc = 0;
     let i = 0;
     for (; i < this.segments.length; i += 1) {
-      const duration = this.cache.get(i)?.duration ?? this.estimateSegmentDuration(i);
+      const duration = this.durations.get(i) ?? this.estimateSegmentDuration(i);
       if (acc + duration > target) break;
       acc += duration;
     }
@@ -250,8 +292,7 @@ export class NarrationController {
 
   dispose() {
     this.stop();
-    this.cache.clear();
-    this.inflight.clear();
+    this.resetAudio();
     void this.audioCtx?.close();
     this.audioCtx = null;
     this.mediaEl?.pause();
@@ -265,16 +306,28 @@ export class NarrationController {
     while (token === this.token && this.index < this.segments.length) {
       const index = this.index;
       this.callbacks.onSegment?.(index);
+      // Start generating the next sentences now, while this one plays.
+      // (Doing it after playback finished is what caused the pause between sentences.)
+      for (let i = 1; i <= READ_AHEAD; i += 1) this.prefetch(index + i);
+      this.evictBehind(index);
 
       if (this.settings.engine === "webspeech") {
         await this.speakSegmentWebSpeech(index, token);
       } else {
-        await this.playSegmentKokoro(index, token);
+        try {
+          await this.playSegmentAudio(index, token);
+        } catch (error) {
+          if (token !== this.token || isAbort(error)) return;
+          // Don't leave the player "playing" silently: stop here and say why.
+          this.token += 1;
+          const message = error instanceof Error ? error.message : "Could not generate speech.";
+          this.setState("error", message);
+          this.callbacks.onError?.(message);
+          return;
+        }
       }
 
       if (token !== this.token) return;
-      // Read-ahead so the next segment is ready before we need it.
-      for (let i = 1; i <= READ_AHEAD; i += 1) this.prefetch(index + i);
 
       if (this.settings.gap > 0) {
         await delay(this.settings.gap * 1000);
@@ -291,9 +344,20 @@ export class NarrationController {
     }
   }
 
-  private async playSegmentKokoro(index: number, token: number) {
+  private async playSegmentAudio(index: number, token: number) {
+    const ready = this.cache.has(index);
+    const waitStart = performance.now();
     const audio = await this.getAudio(index);
     if (token !== this.token) return;
+    // A noticeable wait in the middle of listening (not the very first sentence)
+    // means generation can't keep up. After a few, suggest something faster.
+    if (!ready && performance.now() - waitStart > 1200 && this.elapsedInSegment > 0) {
+      this.stalls += 1;
+      if (this.stalls >= 3 && !this.slowReported && this.settings.engine === "kokoro") {
+        this.slowReported = true;
+        this.callbacks.onSlow?.();
+      }
+    }
     const ctx = this.audioContext();
     const samples = this.applyPitch(audio.samples);
     const buffer = ctx.createBuffer(1, samples.length, audio.sampleRate);
@@ -389,10 +453,24 @@ export class NarrationController {
     return pitchShift(samples, this.settings.pitch);
   }
 
+  /** Free audio for sentences well behind the reader; long books otherwise eat memory. */
+  private evictBehind(index: number) {
+    for (const key of this.cache.keys()) {
+      if (key < index - KEEP_BEHIND || key > index + READ_AHEAD * 4) this.cache.delete(key);
+    }
+    for (const [key, controller] of this.aborts) {
+      if (key < index) {
+        controller.abort();
+        this.aborts.delete(key);
+        this.inflight.delete(key);
+      }
+    }
+  }
+
   private prefetch(index: number) {
     if (index < 0 || index >= this.segments.length) return;
     if (this.cache.has(index) || this.inflight.has(index)) return;
-    if (this.settings.engine !== "kokoro") return;
+    if (this.settings.engine === "webspeech") return;
     void this.getAudio(index).catch(() => undefined);
   }
 
@@ -403,20 +481,33 @@ export class NarrationController {
     if (existing) return existing;
 
     const segment = this.segments[index];
-    const promise = this.engine
-      .synthesize(segment.text, this.settings.voiceId, this.settings.speed)
+    const generation = this.generation;
+    const controller = new AbortController();
+    this.aborts.set(index, controller);
+    // Sentence index as priority: the one being waited for always goes first.
+    const options = { priority: index, signal: controller.signal };
+    const request =
+      this.settings.engine === "groq"
+        ? synthesizeGroq(segment.text, this.settings.voiceId, this.settings.speed, options)
+        : this.engine.synthesize(segment.text, this.settings.voiceId, this.settings.speed, options);
+    const promise = request
       .then((result) => {
+        if (this.aborts.get(index) === controller) this.aborts.delete(index);
         const audio: CachedAudio = {
           samples: result.samples,
           sampleRate: result.sampleRate,
           duration: result.duration,
         };
-        this.cache.set(index, audio);
-        this.inflight.delete(index);
+        if (generation === this.generation) {
+          this.cache.set(index, audio);
+          this.durations.set(index, audio.duration);
+          this.inflight.delete(index);
+        }
         return audio;
       })
       .catch((error) => {
-        this.inflight.delete(index);
+        if (this.aborts.get(index) === controller) this.aborts.delete(index);
+        if (generation === this.generation && this.inflight.get(index) === promise) this.inflight.delete(index);
         throw error;
       });
 
@@ -484,14 +575,14 @@ export class NarrationController {
 
   estimateDurationUpTo(index: number): number {
     let total = 0;
-    for (let i = 0; i < index; i += 1) total += this.cache.get(i)?.duration ?? this.estimateSegmentDuration(i);
+    for (let i = 0; i < index; i += 1) total += this.durations.get(i) ?? this.estimateSegmentDuration(i);
     return total;
   }
 
   totalDuration(): number {
     let total = 0;
     for (let i = 0; i < this.segments.length; i += 1) {
-      total += this.cache.get(i)?.duration ?? this.estimateSegmentDuration(i);
+      total += this.durations.get(i) ?? this.estimateSegmentDuration(i);
     }
     return total;
   }
@@ -561,4 +652,8 @@ function isMobileDevice(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;
   return /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+function isAbort(error: unknown) {
+  return error instanceof DOMException && error.name === "AbortError";
 }

@@ -52,7 +52,7 @@ export function PlayButton({ size = "md" }: { size?: "md" | "lg" }) {
       aria-label={isPlaying ? "Pause" : "Play"}
       className={cn(
         "grid shrink-0 place-items-center rounded-full bg-gold text-gold-foreground transition-transform duration-200 hover:scale-[1.04] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-plum disabled:opacity-40",
-        size === "lg" ? "h-[72px] w-[72px]" : "h-11 w-11",
+        size === "lg" ? "h-16 w-16 sm:h-[72px] sm:w-[72px]" : "h-11 w-11",
       )}
     >
       {state === "loading" ? (
@@ -78,7 +78,7 @@ export function TransportButton({
       aria-label={label}
       title={label}
       className={cn(
-        "grid h-9 w-9 place-items-center rounded-full text-plum-muted transition-colors hover:bg-white/10 hover:text-plum-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 disabled:opacity-40",
+        "grid h-10 w-10 place-items-center rounded-full text-plum-muted sm:h-9 sm:w-9 transition-colors hover:bg-white/10 hover:text-plum-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 disabled:opacity-40",
         className,
       )}
       {...props}
@@ -216,7 +216,7 @@ export function SkipSecondsButton({
       label={direction === "back" ? "Back 15 seconds" : "Forward 15 seconds"}
       onClick={() => skipSeconds(direction === "back" ? -15 : 15)}
       disabled={!total}
-      className={cn(size === "lg" && "h-12 w-12", className)}
+      className={cn(size === "lg" && "h-11 w-11 sm:h-12 sm:w-12", className)}
     >
       <SecondsIcon seconds={15} direction={direction} className={size === "lg" ? "h-7 w-7" : "h-[22px] w-[22px]"} />
     </TransportButton>
@@ -240,7 +240,7 @@ export function ChapterButton({
       label={direction === "previous" ? "Previous chapter" : "Next chapter"}
       onClick={direction === "previous" ? previousChapter : nextChapter}
       disabled={chapters < 2 && direction === "next"}
-      className={cn(size === "lg" && "h-11 w-11", className)}
+      className={cn(size === "lg" && "h-10 w-10 sm:h-11 sm:w-11", className)}
     >
       {direction === "previous" ? <SkipBack className={cn(icon, "fill-current")} /> : <SkipForward className={cn(icon, "fill-current")} />}
     </TransportButton>

@@ -88,7 +88,7 @@ export interface ProgressStage {
   detail?: string;
 }
 
-export type TtsEngineId = "kokoro" | "webspeech";
+export type TtsEngineId = "kokoro" | "webspeech" | "groq";
 
 export interface VoiceOption {
   id: string;

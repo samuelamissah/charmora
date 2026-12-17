@@ -110,6 +110,11 @@ export function voiceById(id: string): VoiceOption | undefined {
 }
 
 export function voiceLabel(id: string): string {
+  if (id.startsWith("groq:")) {
+    const name = id.slice(5);
+    return `${name.charAt(0).toUpperCase()}${name.slice(1)} · Cloud`;
+  }
+  if (id === "__default__") return "System voice";
   const voice = voiceById(id);
   if (!voice) return id;
   return `${voice.name} · ${voice.langLabel}`;

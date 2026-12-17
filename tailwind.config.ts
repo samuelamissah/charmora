@@ -83,7 +83,8 @@ const config: Config = {
         },
         "fade-in": {
           from: { opacity: "0", transform: "translateY(8px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
+          // "none", not translateY(0): a leftover transform traps fixed-position children.
+          to: { opacity: "1", transform: "none" },
         },
         "scale-in": {
           from: { opacity: "0", transform: "scale(0.96)" },

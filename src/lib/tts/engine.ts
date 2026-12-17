@@ -6,6 +6,7 @@
  * pipelined without blocking one another.
  */
 import type { TtsEngineId } from "@/lib/types";
+import { SerialQueue, type QueueOptions } from "./queue";
 
 export interface ModelProgress {
   status: string;
@@ -153,13 +154,22 @@ export class KokoroEngine {
     return this.ready;
   }
 
-  synthesize(text: string, voice: string, speed: number): Promise<SynthesisResult> {
-    const worker = this.ensureWorker();
-    const id = this.nextId++;
-    return new Promise<SynthesisResult>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      worker.postMessage({ type: "generate", id, text, voice, speed });
-    });
+  private queue = new SerialQueue();
+
+  /**
+   * Generate speech for one sentence. Requests run one at a time, most urgent
+   * (lowest priority) first, so read-ahead never slows down the sentence the
+   * listener is waiting for.
+   */
+  synthesize(text: string, voice: string, speed: number, options: QueueOptions = {}): Promise<SynthesisResult> {
+    return this.queue.add(() => {
+      const worker = this.ensureWorker();
+      const id = this.nextId++;
+      return new Promise<SynthesisResult>((resolve, reject) => {
+        this.pending.set(id, { resolve, reject });
+        worker.postMessage({ type: "generate", id, text, voice, speed });
+      });
+    }, options);
   }
 
   dispose(): void {
@@ -169,6 +179,7 @@ export class KokoroEngine {
     this.ready = false;
     this.clearInitialization();
     this.pending.clear();
+    this.queue.clear();
   }
 }
 

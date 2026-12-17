@@ -87,7 +87,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
           <ServiceWorkerRegistration />
           <Toaster
-            position="bottom-right"
+            position="top-center"
+            offset={80}
             toastOptions={{
               classNames: {
                 toast:

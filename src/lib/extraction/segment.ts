@@ -23,7 +23,8 @@ const ABBREVIATIONS = new Set([
 const CJK_PUNCT = /[。！？；]/;
 
 /** Hard cap so a single TTS request never explodes memory. */
-const MAX_SEGMENT_CHARS = 320;
+/** Shorter sentences mean the first audio arrives sooner (and fits Groq's TTS limit). */
+const MAX_SEGMENT_CHARS = 200;
 const MIN_SEGMENT_CHARS = 2;
 
 export function normalizeWhitespace(input: string): string {

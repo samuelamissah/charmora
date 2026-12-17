@@ -58,7 +58,7 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen">
       <header className="bg-plum text-plum-foreground">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-10 px-5 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-4 px-5 sm:gap-10 sm:px-8">
           <Link href="/" aria-label="Charmora home">
             <Wordmark />
           </Link>
@@ -79,7 +79,10 @@ export default function LandingPage() {
               Library
             </Link>
             <Button asChild size="sm" className="bg-gold text-gold-foreground hover:bg-gold/90">
-              <Link href="/app/workspace">Open the reader</Link>
+              <Link href="/app/workspace">
+                <span className="sm:hidden">Open</span>
+                <span className="hidden sm:inline">Open the reader</span>
+              </Link>
             </Button>
           </div>
         </div>
@@ -87,10 +90,10 @@ export default function LandingPage() {
 
       <main>
         {/* Opening */}
-        <section className="mx-auto grid max-w-[1200px] items-center gap-16 px-5 pb-24 pt-16 sm:px-8 sm:pt-24 lg:grid-cols-[1.05fr_1fr]">
+        <section className="mx-auto grid max-w-[1200px] items-center gap-12 px-5 pb-20 pt-12 sm:gap-16 sm:px-8 sm:pb-24 sm:pt-24 lg:grid-cols-[1.05fr_1fr]">
           <div className="animate-rise">
             <p className="kicker mb-6 text-plum dark:text-gold">Charmora</p>
-            <h1 className="font-display text-[3.2rem] leading-[0.98] tracking-[-0.015em] text-plum dark:text-foreground sm:text-[4.75rem]">
+            <h1 className="font-display text-[clamp(2.5rem,11vw,4.75rem)] leading-[0.98] tracking-[-0.015em] text-plum dark:text-foreground">
               Every document
               <br />
               has a <em className="text-gold">voice.</em>
@@ -154,7 +157,7 @@ export default function LandingPage() {
         <section id="how" className="bg-plum text-plum-foreground">
           <div className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
             <div className="grid gap-14 lg:grid-cols-[1fr_2fr]">
-              <h2 className="font-display text-[2.6rem] leading-[1.05]">
+              <h2 className="font-display text-[clamp(2rem,7vw,2.6rem)] leading-[1.05]">
                 From file to
                 <br />
                 <em className="text-gold">listening</em> in a minute.
@@ -190,7 +193,7 @@ export default function LandingPage() {
         {/* Privacy */}
         <section id="privacy">
           <div className="mx-auto grid max-w-[1200px] gap-12 px-5 py-24 sm:px-8 lg:grid-cols-[1fr_2fr]">
-            <h2 className="font-display text-[2.6rem] leading-[1.05] text-plum dark:text-foreground">
+            <h2 className="font-display text-[clamp(2rem,7vw,2.6rem)] leading-[1.05] text-plum dark:text-foreground">
               Your files
               <br />
               stay yours.
@@ -216,7 +219,7 @@ export default function LandingPage() {
         {/* Questions */}
         <section id="questions" className="border-t border-border">
           <div className="mx-auto grid max-w-[1200px] gap-12 px-5 py-24 sm:px-8 lg:grid-cols-[1fr_2fr]">
-            <h2 className="font-display text-[2.6rem] leading-[1.05] text-plum dark:text-foreground">Questions</h2>
+            <h2 className="font-display text-[clamp(2rem,7vw,2.6rem)] leading-[1.05] text-plum dark:text-foreground">Questions</h2>
             <div className="max-w-2xl divide-y divide-border border-y border-border">
               {FAQS.map((item) => (
                 <details key={item.q} className="group py-5">
@@ -235,7 +238,7 @@ export default function LandingPage() {
 
         <section className="border-t border-border bg-card">
           <div className="mx-auto max-w-[1200px] px-5 py-24 text-center sm:px-8">
-            <p className="mx-auto max-w-3xl font-display text-[2.4rem] leading-[1.1] text-plum dark:text-foreground sm:text-[3.2rem]">
+            <p className="mx-auto max-w-3xl font-display text-[clamp(1.85rem,6.5vw,3.2rem)] leading-[1.1] text-plum dark:text-foreground">
               That report you&apos;ve had open in a tab for three weeks? <em className="text-gold">Listen to it</em>{" "}
               this afternoon.
             </p>

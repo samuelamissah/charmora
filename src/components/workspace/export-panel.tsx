@@ -38,7 +38,7 @@ export function ExportPanel() {
   const exporterRef = React.useRef<AudioExporter | null>(null);
   const cancelledRef = React.useRef(false);
 
-  const isKokoro = settings.engine === "kokoro";
+  const isKokoro = settings.engine !== "webspeech";
   const chapterCount = React.useMemo(() => new Set(segments.map((s) => s.chapterId)).size, [segments]);
   const estimate = React.useMemo(() => controller.totalDuration(), [controller, segments, settings.speed]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -240,7 +240,7 @@ export function ExportPanel() {
       </dl>
 
       {!isKokoro && (
-        <p className="text-xs text-primary">Exports need the Neural engine. Switch it on in the Voice tab.</p>
+        <p className="text-xs text-primary">Exports need the Neural or Cloud voice. Switch in the Voice tab.</p>
       )}
 
       {exporting ? (

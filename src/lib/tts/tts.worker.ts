@@ -80,6 +80,10 @@ function post(message: Outgoing, transfer?: Transferable[]) {
 
 async function detectDevice(preferred?: Device): Promise<Device> {
   if (preferred) return preferred;
+  // On phones, WebGPU means the full-precision model (~300 MB) and lots of
+  // memory. The 8-bit WebAssembly model (~90 MB) is the better trade there.
+  const ua = ctx.navigator.userAgent;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return "wasm";
   try {
     const nav = ctx.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } };
     if (nav.gpu) {

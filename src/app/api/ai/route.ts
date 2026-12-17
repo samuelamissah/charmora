@@ -8,6 +8,8 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 
+import { groqKeyFor, isSameOrigin, keySourceFor } from "@/lib/ai/server";
+
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
@@ -50,24 +52,33 @@ function modelOptions(id: string): Record<string, unknown> {
   return {};
 }
 
-export async function GET() {
-  return NextResponse.json({ enabled: Boolean(process.env.GROQ_API_KEY), model: model() });
+export async function GET(request: NextRequest) {
+  const source = keySourceFor(request);
+  const base = { enabled: source !== null, source, model: model() };
+  // ?check=1 verifies the key with Groq (used by the "Test key" button in Settings).
+  if (!request.nextUrl.searchParams.has("check") || !source) return NextResponse.json(base);
+  const key = groqKeyFor(request)!;
+  try {
+    const response = await fetch(MODELS_URL, { headers: { Authorization: `Bearer ${key}` } });
+    if (!response.ok) return NextResponse.json({ ...base, valid: false });
+    const data = (await response.json()) as { data?: { id: string }[] };
+    const ids = (data.data ?? []).map((m) => m.id);
+    return NextResponse.json({ ...base, valid: true, voices: ids.some((id) => id.includes("orpheus")) });
+  } catch {
+    return NextResponse.json({ ...base, valid: false });
+  }
 }
 
 export async function POST(request: NextRequest) {
-  const key = process.env.GROQ_API_KEY;
+  if (!isSameOrigin(request)) {
+    return NextResponse.json({ error: "Cross-origin requests are not allowed." }, { status: 403 });
+  }
+  const key = groqKeyFor(request);
   if (!key) {
     return NextResponse.json(
-      { error: "AI features are off. Add GROQ_API_KEY to the server environment." },
+      { error: "AI tools need a Groq API key. Add your own in Settings." },
       { status: 503 },
     );
-  }
-
-  // Only accept calls from this site, so other pages can't spend your quota.
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (origin && host && new URL(origin).host !== host) {
-    return NextResponse.json({ error: "Cross-origin requests are not allowed." }, { status: 403 });
   }
 
   let body: { task?: Task; paragraphs?: unknown; text?: unknown; length?: unknown };
