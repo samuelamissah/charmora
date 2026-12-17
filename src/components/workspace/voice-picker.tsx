@@ -21,7 +21,7 @@ import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 import type { VoiceOption } from "@/lib/types";
 
-const PREVIEW_TEXT = "Here is how this voice sounds. Doc2Voice brings your documents to life.";
+const PREVIEW_TEXT = "Here is how this voice sounds. Chamora brings your documents to life.";
 
 export function VoicePicker({ compact = false }: { compact?: boolean }) {
   const settings = useAppStore((s) => s.settings);

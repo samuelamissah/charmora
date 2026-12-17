@@ -8,7 +8,7 @@ import {
 const FAQS = [
   {
     q: "Is it really free, or is there a catch?",
-    a: "It is genuinely free. Doc2Voice uses Kokoro-82M, an open-source text-to-speech model, and runs it locally in your browser. There is no server doing the work, so there is nothing to bill you for — no subscriptions, credits, trials or character limits.",
+    a: "It is genuinely free. Chamora uses Kokoro-82M, an open-source text-to-speech model, and runs it locally in your browser. There is no server doing the work, so there is nothing to bill you for — no subscriptions, credits, trials or character limits.",
   },
   {
     q: "Do my documents get uploaded anywhere?",

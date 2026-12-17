@@ -1,5 +1,5 @@
 /**
- * Shared domain types for Doc2Voice.
+ * Shared domain types for Chamora.
  *
  * The app is 100% client-side: documents never leave the device. Everything
  * below is designed around streaming large documents through the extraction

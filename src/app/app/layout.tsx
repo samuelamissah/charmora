@@ -58,7 +58,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
               <div className="ml-auto flex items-center gap-2">
                 <ThemeToggle />
-                <Button asChild size="sm" variant="gradient">
+                <Button asChild size="sm">
                   <Link href="/app/workspace">
                     <Plus />
                     New conversion

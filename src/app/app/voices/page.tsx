@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Globe2, Mic2, Sparkles, Users } from "lucide-react";
+import { Globe2, Mic2, Users } from "lucide-react";
 
 import { VoicePicker } from "@/components/workspace/voice-picker";
 import { Badge } from "@/components/ui/badge";
@@ -21,14 +21,11 @@ export default function VoicesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-card p-7 sm:p-9">
-        <div className="pointer-events-none absolute inset-0 aurora opacity-60" />
-        <div className="relative z-10 max-w-2xl">
-          <Badge variant="outline" className="mb-3 border-primary/30 bg-primary/5 text-primary">
-            <Sparkles className="h-3 w-3" /> Voice library
-          </Badge>
-          <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Choose the perfect voice
+      <div className="rounded-lg border border-border bg-card p-7 sm:p-9">
+        <div className="max-w-2xl">
+          <p className="mb-3 text-sm text-primary">Voice library</p>
+          <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+            Find a voice that fits
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             Kokoro-82M ships a rich set of British, American, Spanish, French, Hindi, Italian,

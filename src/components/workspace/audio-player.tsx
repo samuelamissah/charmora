@@ -69,7 +69,7 @@ export function AudioPlayer() {
     <div className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-lg shadow-black/[0.03] dark:shadow-black/30">
       {/* Header */}
       <div className="flex items-center gap-3 border-b border-border/60 px-5 py-4">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,hsl(var(--primary)),hsl(190_90%_52%))] font-display text-[10px] font-bold uppercase text-white">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-border bg-secondary font-mono text-[10px] font-semibold uppercase text-foreground">
           {document?.format ?? "doc"}
         </span>
         <div className="min-w-0 flex-1">
@@ -170,9 +170,7 @@ export function AudioPlayer() {
                 )}
                 style={{
                   height: `${played ? height : Math.max(10, height * 0.55)}%`,
-                  background: played
-                    ? "linear-gradient(180deg,hsl(var(--primary)),hsl(266 90% 62%))"
-                    : "hsl(var(--muted-foreground) / 0.20)",
+                  background: played ? "hsl(var(--primary))" : "hsl(var(--border))",
                 }}
               />
             );
@@ -216,7 +214,6 @@ export function AudioPlayer() {
 
         <Button
           size="icon-lg"
-          variant="gradient"
           className="h-14 w-14 rounded-full"
           disabled={!total}
           onClick={() => (isPlaying ? pause() : play())}

@@ -3,7 +3,7 @@
  *
  * Mammoth ships types for its Node entry point only; the browser bundle
  * (`mammoth/mammoth.browser`) has no bundled declarations. We declare just the
- * small surface Doc2Voice relies on.
+ * small surface Chamora relies on.
  */
 declare module "mammoth/mammoth.browser" {
   export interface MammothMessage {

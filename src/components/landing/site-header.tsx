@@ -63,7 +63,7 @@ export function SiteHeader() {
           <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
             <Link href="/app">Dashboard</Link>
           </Button>
-          <Button asChild variant="gradient" size="sm">
+          <Button asChild size="sm">
             <Link href="/app/workspace">Start converting</Link>
           </Button>
           <Button

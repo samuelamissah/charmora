@@ -9,7 +9,6 @@ import {
   Languages,
   ScanText,
   Settings2,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -112,7 +111,7 @@ export function Workspace() {
     <div className="space-y-5">
       {/* Document header */}
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3.5">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,hsl(var(--primary)),hsl(190_90%_52%))] font-display text-[10px] font-bold uppercase text-white">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-border bg-secondary font-mono text-[10px] font-semibold uppercase text-foreground">
           {document.format}
         </span>
         <div className="min-w-0 flex-1">
@@ -189,7 +188,7 @@ export function Workspace() {
           <Tabs defaultValue="voice">
             <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="voice" className="px-1 text-xs">
-                <Sparkles className="h-3.5 w-3.5" /> Voice
+                Voice
               </TabsTrigger>
               <TabsTrigger value="chapters" className="px-1 text-xs">
                 Chapters

@@ -7,7 +7,6 @@ import {
   FolderOpen,
   Loader2,
   ScanText,
-  Sparkles,
   UploadCloud,
 } from "lucide-react";
 
@@ -247,13 +246,11 @@ export function UploadZone({
                   Clear
                 </Button>
                 <Button
-                  variant="gradient"
                   size="sm"
                   loading={busy}
                   onClick={() => onText(pasted)}
                   disabled={!pasted.trim()}
                 >
-                  <Sparkles />
                   Convert to audio
                 </Button>
               </div>
@@ -269,9 +266,7 @@ export function UploadZone({
         <Badge variant="outline" className="gap-1.5">
           <FolderOpen className="h-3 w-3" /> No size limit
         </Badge>
-        <Badge variant="outline" className="gap-1.5 text-emerald-600 dark:text-emerald-400">
-          <Sparkles className="h-3 w-3" /> Always free
-        </Badge>
+        <Badge variant="outline">Always free</Badge>
       </div>
     </div>
   );

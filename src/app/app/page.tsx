@@ -3,13 +3,12 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
-  AudioLines,
+  FileAudio,
   BookOpen,
   Clock,
   Download,
   FileText,
   Mic2,
-  Sparkles,
   Upload,
   Wallet,
 } from "lucide-react";
@@ -37,7 +36,7 @@ export default function DashboardPage() {
       label: "Conversions",
       value: history.length.toString(),
       hint: "Audio files generated",
-      icon: AudioLines,
+      icon: FileAudio,
     },
     {
       label: "Audio generated",
@@ -67,15 +66,14 @@ export default function DashboardPage() {
   return (
     <div className="space-y-8">
       {/* Hero */}
-      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-card p-7 sm:p-9">
-        <div className="pointer-events-none absolute inset-0 -z-0 aurora opacity-70" />
+      <div className="rounded-lg border border-border bg-card p-7 sm:p-9">
         <div className="relative z-10 flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-xl">
-            <Badge variant="outline" className="mb-3 border-primary/30 bg-primary/5 text-primary">
-              <Sparkles className="h-3 w-3" /> Zero-cost workspace
+            <Badge variant="outline" className="mb-3">
+              Your private workspace
             </Badge>
-            <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Welcome back to Doc2Voice
+            <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+              Welcome back to Chamora
             </h1>
             <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
               Drop a document into the workspace and hear it read aloud with natural, locally
@@ -83,7 +81,7 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
-            <Button asChild variant="gradient">
+            <Button asChild>
               <Link href="/app/workspace">
                 <Upload />
                 Convert a document

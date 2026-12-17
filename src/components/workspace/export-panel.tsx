@@ -300,7 +300,6 @@ export function ExportPanel() {
 
         <div className="flex gap-2">
           <Button
-            variant="gradient"
             className="flex-1"
             loading={exporting}
             disabled={segments.length === 0}

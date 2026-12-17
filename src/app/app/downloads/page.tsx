@@ -79,7 +79,7 @@ export default function DownloadsPage() {
                 Convert a document in the workspace and your generated audiobook files will be
                 listed here.
               </p>
-              <Button asChild size="sm" variant="gradient" className="mt-4">
+              <Button asChild size="sm" className="mt-4">
                 <Link href="/app/workspace">
                   <Upload />
                   Open workspace
