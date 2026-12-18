@@ -13,7 +13,8 @@ import type { SpeechSegment, SynthesisSettings } from "@/lib/types";
 import { pitchShift } from "./audio";
 import { KokoroEngine, type ModelProgress } from "./engine";
 import { getKokoroEngine } from "./engine";
-import { synthesizeGroq } from "./groq-voice";
+import { GroqVoiceError, synthesizeGroq } from "./groq-voice";
+import { backoff, isNetworkError, isOffline } from "@/lib/net";
 import {
   cancelWebSpeech,
   isWebSpeechSupported,
@@ -33,6 +34,8 @@ export interface NarrationCallbacks {
   onError?: (message: string) => void;
   /** The listener keeps waiting for sentences: this device generates speech slower than it plays. */
   onSlow?: () => void;
+  /** The Cloud voice's daily allowance ran out while reading sentence `index`. */
+  onCloudLimit?: (index: number) => void;
 }
 
 interface CachedAudio {
@@ -152,17 +155,29 @@ export class NarrationController {
     if (this.settings.engine !== "kokoro") return;
     if (this.modelLoading) return this.modelLoading;
     this.setState("loading", "Loading the neural voice model (first run only)");
-    this.modelLoading = this.engine
-      .init((p) => this.callbacks.onModelProgress?.(p))
-      .then(() => {
-        this.setState("ready");
-      })
-      .catch((error: Error) => {
-        this.modelLoading = null;
-        this.setState("error", error.message);
-        this.callbacks.onError?.(error.message);
-        throw error;
-      });
+    this.modelLoading = (async () => {
+      // Finished files are cached by the browser, so each retry picks up where
+      // the last one stopped. Connection problems are retried quietly.
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          await this.engine.init((p) => this.callbacks.onModelProgress?.(p));
+          this.setState("ready");
+          return;
+        } catch (error) {
+          const retryable = isOffline() || isNetworkError(error);
+          if (!retryable || attempt >= 8) {
+            this.modelLoading = null;
+            const message = (error as Error).message;
+            this.setState("error", message);
+            this.callbacks.onError?.(message);
+            throw error;
+          }
+          this.setState("loading", "Waiting for the connection to finish downloading the voice");
+          await backoff(attempt);
+          this.setState("loading", "Loading the neural voice model (first run only)");
+        }
+      }
+    })();
     return this.modelLoading;
   }
 
@@ -320,6 +335,11 @@ export class NarrationController {
           if (token !== this.token || isAbort(error)) return;
           // Don't leave the player "playing" silently: stop here and say why.
           this.token += 1;
+          if (error instanceof GroqVoiceError && error.code === "daily_limit" && this.callbacks.onCloudLimit) {
+            this.setState("ready");
+            this.callbacks.onCloudLimit(index);
+            return;
+          }
           const message = error instanceof Error ? error.message : "Could not generate speech.";
           this.setState("error", message);
           this.callbacks.onError?.(message);
@@ -604,14 +624,33 @@ export class NarrationController {
     const start = Math.max(0, from);
     const end = Math.min(this.segments.length, to);
     let done = 0;
-    for (let i = start; i < end; i += 1) {
-      if (token !== this.token) return;
-      const audio = await this.getAudio(i);
-      done += 1;
-      this.callbacks.onSynthesis?.({ done, total: end - start });
-      yield { ...audio, index: i };
-      // Yield to the event loop so progress can paint.
-      if (done % 4 === 0) await delay(0);
+    // Keep the voice busy: ask for the next few sentences while this one is
+    // being encoded. Cloud requests overlap, so it looks further ahead.
+    const lookahead = this.settings.engine === "groq" ? 6 : 2;
+    try {
+      for (let i = start; i < end; i += 1) {
+        if (token !== this.token) return;
+        for (let k = 1; k <= lookahead && i + k < end; k += 1) {
+          if (!this.cache.has(i + k) && !this.inflight.has(i + k)) void this.getAudio(i + k).catch(() => undefined);
+        }
+        const audio = await this.getAudio(i);
+        done += 1;
+        this.callbacks.onSynthesis?.({ done, total: end - start });
+        yield { ...audio, index: i };
+        // Yield to the event loop so progress can paint.
+        if (done % 4 === 0) await delay(0);
+      }
+    } finally {
+      // Cancelled part-way: drop the sentences that were requested ahead.
+      if (token !== this.token) {
+        for (const [key, controller] of this.aborts) {
+          if (key >= start && key < end) {
+            controller.abort();
+            this.aborts.delete(key);
+            this.inflight.delete(key);
+          }
+        }
+      }
     }
   }
 

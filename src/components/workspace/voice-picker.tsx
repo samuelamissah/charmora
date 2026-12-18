@@ -138,7 +138,7 @@ export function VoicePicker({ compact = false }: { compact?: boolean }) {
         {(
           [
             { id: "kokoro", label: "Neural", hint: "Natural, ~80 MB once" },
-            { id: "groq", label: "Cloud", hint: "Fast on phones" },
+            { id: "groq", label: "Cloud", hint: "Short texts only" },
             { id: "webspeech", label: "System", hint: "Instant, robotic" },
           ] as const
         ).map((option) => {
@@ -159,7 +159,7 @@ export function VoicePicker({ compact = false }: { compact?: boolean }) {
                 });
               }}
               className={cn(
-                "px-3 py-2 text-left transition-colors",
+                "min-w-0 px-2.5 py-2 text-left transition-colors sm:px-3",
                 active ? "bg-plum text-plum-foreground" : "hover:bg-accent",
               )}
             >
@@ -181,7 +181,7 @@ export function VoicePicker({ compact = false }: { compact?: boolean }) {
           className="h-9 min-w-0 flex-1 rounded-md border border-input bg-card px-3 text-[13px] outline-none placeholder:text-muted-foreground focus:border-ring"
         />
         <Select value={lang} onValueChange={setLang}>
-          <SelectTrigger className="h-9 w-[132px] text-[13px]" aria-label="Language">
+          <SelectTrigger className="h-9 w-[118px] shrink-0 text-[13px] sm:w-[132px]" aria-label="Language">
             <SelectValue placeholder="Language" />
           </SelectTrigger>
           <SelectContent>
@@ -216,8 +216,9 @@ export function VoicePicker({ compact = false }: { compact?: boolean }) {
 
       <ul
         className={cn(
-          "divide-y divide-border overflow-y-auto border-y border-border",
-          compact ? "max-h-[46vh]" : "max-h-[620px]",
+          "divide-y divide-border border-y border-border",
+          // On phones the page scrolls; a second scroll area inside it is fiddly.
+          compact ? "max-h-[46vh] overflow-y-auto" : "lg:max-h-[620px] lg:overflow-y-auto",
         )}
       >
         {filtered.length === 0 && <li className="py-8 text-center text-sm text-muted-foreground">No voices match.</li>}
@@ -251,15 +252,21 @@ export function VoicePicker({ compact = false }: { compact?: boolean }) {
                 type="button"
                 onClick={() => (playing ? stopPreview() : void startPreview(voice))}
                 aria-label={playing ? `Stop preview of ${voice.name}` : `Preview ${voice.name}`}
-                className="mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
+                className={cn(
+                  "mr-1 flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] transition-colors",
+                  playing
+                    ? "border-gold bg-gold text-gold-foreground"
+                    : "border-border text-foreground hover:border-foreground/40",
+                )}
               >
                 {loadingId === voice.id ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : playing ? (
                   <Square className="h-3 w-3 fill-current" />
                 ) : (
-                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <Play className="h-3 w-3 fill-current" />
                 )}
+                {loadingId === voice.id ? "Loading" : playing ? "Stop" : "Listen"}
               </button>
             </li>
           );
@@ -273,8 +280,10 @@ export function VoicePicker({ compact = false }: { compact?: boolean }) {
       )}
       {settings.engine === "groq" && (
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-          Cloud voices are made on a server (Groq), so they play straight away on any phone. The
-          text you listen to is sent there; the Neural and System voices never leave your device.
+          Cloud voices are made on a server (Groq), so they start straight away on any phone. They
+          have a small daily allowance (roughly 15 minutes of speech a day), so they suit articles
+          and previews rather than books. When it runs out, reading carries on with the Neural voice.
+          The text is sent to Groq; the Neural and System voices never leave your device.
         </p>
       )}
     </div>

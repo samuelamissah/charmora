@@ -6,6 +6,7 @@
  * down" (HTTP 429) we wait the suggested time and retry.
  */
 import { countWords } from "@/lib/extraction/segment";
+import { backoff, isNetworkError } from "@/lib/net";
 import type { DocumentBlock, DocumentChapter, ExtractedDocument } from "@/lib/types";
 
 
@@ -44,13 +45,24 @@ async function post<T>(
   signal: AbortSignal | undefined,
   onWait: (seconds: number) => void,
 ): Promise<T> {
+  let networkFailures = 0;
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const response = await fetch("/api/ai", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal,
-    });
+    let response: Response;
+    try {
+      response = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (error) {
+      // Connection dropped: wait for it to come back instead of failing the job.
+      if (!isNetworkError(error) || networkFailures >= 20) throw error;
+      networkFailures += 1;
+      attempt -= 1;
+      await backoff(networkFailures, signal);
+      continue;
+    }
     const data = await response.json().catch(() => ({}));
     if (response.ok) return data as T;
 

@@ -6,6 +6,7 @@
  */
 import type { VoiceOption } from "@/lib/types";
 import type { SynthesisResult } from "./engine";
+import { backoff, isNetworkError, sleep } from "@/lib/net";
 import { SerialQueue, abortError, type QueueOptions } from "./queue";
 
 const SAMPLE_RATE = 24000;
@@ -39,7 +40,9 @@ export class GroqVoiceError extends Error {
   }
 }
 
-const queue = new SerialQueue();
+// Requests go over the network, so a few at once keeps read-ahead and
+// downloads moving; the sentence being waited for still goes first.
+const queue = new SerialQueue(2);
 
 export function synthesizeGroq(
   text: string,
@@ -52,25 +55,49 @@ export function synthesizeGroq(
 
 async function request(text: string, voiceId: string, speed: number, signal?: AbortSignal): Promise<SynthesisResult> {
   const voice = voiceId.replace(/^groq:/, "");
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  let busy = 0;
+  let serverErrors = 0;
+  // A dropped connection never fails the sentence: it waits for the network
+  // to come back and tries again, so listening and downloads simply resume.
+  for (let attempt = 0; ; attempt += 1) {
     if (signal?.aborted) throw abortError();
-    const response = await fetch("/api/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, voice, speed }),
-      signal,
-    });
-    if (response.ok) return decode(await response.arrayBuffer());
+    let response: Response;
+    let bytes: ArrayBuffer;
+    try {
+      response = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voice, speed }),
+        signal,
+      });
+      if (response.ok) {
+        bytes = await response.arrayBuffer();
+        return await decode(bytes);
+      }
+    } catch (error) {
+      if (!isNetworkError(error)) throw error;
+      await backoff(Math.min(attempt, 4), signal);
+      continue;
+    }
 
     const data = await response.json().catch(() => ({}));
-    if (response.status === 429) {
+    if (data.code === "daily_limit") throw new GroqVoiceError(data.error, "daily_limit");
+    if (response.status === 429 && busy < 12) {
+      busy += 1;
       const seconds = Math.min(60, Math.max(2, Number(data.retryAfter) || 10));
-      await new Promise((r) => setTimeout(r, seconds * 1000));
+      await sleep(seconds * 1000, signal);
       continue;
+    }
+    if (response.status >= 500 && response.status !== 503 && serverErrors < 5) {
+      serverErrors += 1;
+      await backoff(serverErrors, signal);
+      continue;
+    }
+    if (response.status === 429) {
+      throw new GroqVoiceError("The Cloud voice is busy. Try again in a minute, or use the Neural voice.");
     }
     throw new GroqVoiceError(data.error || `Cloud voice failed (${response.status})`, data.code);
   }
-  throw new GroqVoiceError("The Cloud voice is busy. Try again in a minute, or use the Neural voice.");
 }
 
 async function decode(bytes: ArrayBuffer): Promise<SynthesisResult> {

@@ -93,6 +93,11 @@ export function ReaderPanel() {
     };
   }, []);
 
+  // Pressing play (or tapping a sentence) is a fresh start: follow again.
+  React.useEffect(() => {
+    if (state === "playing") setDetached(false);
+  }, [state]);
+
   /** Bring the spoken sentence to about a third of the way down the visible area. */
   const scrollToActive = React.useCallback((smooth: boolean) => {
     const el = activeRef.current;
@@ -192,7 +197,8 @@ export function ReaderPanel() {
                 onClick={() => setSize(i)}
                 aria-pressed={size === i}
                 className={cn(
-                  "px-1.5 font-reading leading-none transition-colors",
+                  // 36px square so it's easy to hit with a thumb.
+                  "grid h-9 w-9 place-items-center font-reading leading-none transition-colors",
                   i === 0 ? "text-[13px]" : i === 1 ? "text-[16px]" : "text-[19px]",
                   size === i ? "text-foreground" : "text-muted-foreground/60 hover:text-foreground",
                 )}
@@ -205,7 +211,10 @@ export function ReaderPanel() {
             <input
               type="checkbox"
               checked={follow}
-              onChange={(e) => setFollow(e.target.checked)}
+              onChange={(e) => {
+                setFollow(e.target.checked);
+                if (e.target.checked) backToVoice();
+              }}
               className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
             />
             Follow along

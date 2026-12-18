@@ -35,7 +35,12 @@ type WorkerMessage =
   | { type: "disposed" };
 
 export class KokoroEngine {
-  private static readonly INIT_TIMEOUT_MS = 180_000;
+  /**
+   * Give up only when the download has made no progress for this long. A slow
+   * phone connection can take many minutes for the whole model, and that's fine.
+   */
+  private static readonly INIT_STALL_MS = 90_000;
+  private initWorker: Worker | null = null;
   readonly id: TtsEngineId = "kokoro";
   private worker: Worker | null = null;
   private ready = false;
@@ -66,6 +71,7 @@ export class KokoroEngine {
   private handle(message: WorkerMessage) {
     switch (message.type) {
       case "progress":
+        this.armStallTimer();
         this.onProgress?.({
           status: message.status,
           file: message.file,
@@ -120,19 +126,26 @@ export class KokoroEngine {
       this.readyResolve = resolve;
       this.readyReject = reject;
     });
-    this.initTimeout = setTimeout(() => {
-      this.failInitialization(
-        new Error(
-          "The neural voice model did not finish loading within 3 minutes. Check your connection to Hugging Face and try again, or switch to a system voice.",
-        ),
-        worker,
-      );
-    }, KokoroEngine.INIT_TIMEOUT_MS);
+    this.initWorker = worker;
+    this.armStallTimer();
     worker.postMessage({ type: "init" });
     return this.readyPromise;
   }
 
+  private armStallTimer() {
+    const worker = this.initWorker;
+    if (!worker || this.ready) return;
+    if (this.initTimeout) clearTimeout(this.initTimeout);
+    this.initTimeout = setTimeout(() => {
+      this.failInitialization(
+        new Error("The voice download stalled. Check your connection; it carries on from where it stopped."),
+        worker,
+      );
+    }, KokoroEngine.INIT_STALL_MS);
+  }
+
   private clearInitialization() {
+    this.initWorker = null;
     if (this.initTimeout) clearTimeout(this.initTimeout);
     this.initTimeout = null;
     this.readyPromise = null;

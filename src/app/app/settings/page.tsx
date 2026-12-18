@@ -20,8 +20,9 @@ export default function SettingsPage() {
           Who reads to you
         </h2>
         <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
-          On a phone, the Cloud voice starts fastest and never pauses between sentences. Neural runs entirely on your
-          device once it has downloaded.
+          Neural sounds best and runs entirely on your device once downloaded; it works offline and has no limits.
+          System starts instantly. Cloud starts fast on any phone but has a small daily allowance, so it suits short
+          texts.
         </p>
         <div className="mt-6">{mounted && <VoicePicker />}</div>
       </section>

@@ -192,10 +192,10 @@ export function Workspace() {
         </details>
       )}
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] xl:gap-14">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_360px] xl:gap-14">
         <ReaderPanel />
 
-        <aside className="order-first lg:sticky lg:top-24 lg:order-none lg:max-h-[calc(100vh-13rem)] lg:self-start lg:overflow-y-auto">
+        <aside className="order-first min-w-0 lg:sticky lg:top-24 lg:order-none lg:max-h-[calc(100vh-13rem)] lg:self-start lg:overflow-y-auto">
           {/* On phones the panel sits above the text and starts folded away. */}
           <button
             type="button"
@@ -203,18 +203,18 @@ export function Workspace() {
             aria-expanded={panelOpen}
             className="flex w-full items-center justify-between rounded-md border border-border bg-card px-4 py-3 text-sm lg:hidden"
           >
-            <span>Voice, chapters, search, clean-up and export</span>
+            <span className="min-w-0 text-left">Voice, chapters, search, clean-up and export</span>
             <span className="font-mono text-muted-foreground">{panelOpen ? "−" : "+"}</span>
           </button>
           <Tabs
             value={tab}
             onValueChange={setTab}
             className={cn(
-              "rounded-lg border border-border bg-card px-5 pb-6 pt-3 max-lg:mt-2 lg:block",
+              "min-w-0 rounded-lg border border-border bg-card px-4 pb-6 pt-3 max-lg:mt-2 sm:px-5 lg:block",
               !panelOpen && "hidden",
             )}
           >
-            <TabsList className="gap-4 overflow-x-auto no-scrollbar">
+            <TabsList className="grid grid-cols-3 gap-x-4 sm:flex sm:gap-4">
               {TABS.map((t) => (
                 <TabsTrigger key={t.value} value={t.value} className="text-[13px]">
                   {t.label}

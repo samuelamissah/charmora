@@ -136,7 +136,7 @@ export interface HistoryItem {
   documentId: string;
   documentName: string;
   format: DocumentFormat;
-  exportFormat: "wav" | "mp3";
+  exportFormat: "wav" | "mp3" | "epub";
   voiceId: string;
   voiceName: string;
   size: number;

@@ -8,6 +8,7 @@ import { Download, Headphones, Library, SlidersHorizontal, UserRound } from "luc
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wordmark";
 import { InstallButton } from "@/components/pwa";
+import { ConnectionNotice } from "@/components/connection-notice";
 import { NarrationProvider } from "@/hooks/use-narration";
 import { AudioPlayer } from "@/components/workspace/audio-player";
 import { useAppStore } from "@/lib/store/app-store";
@@ -83,6 +84,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </main>
         {/* Persists across Listen, Library, Voices and Downloads, like a music app. */}
         <AudioPlayer />
+        <ConnectionNotice />
       </NarrationProvider>
 
       {/* Phones: app sections as a tab bar at the thumb, like a music app. */}

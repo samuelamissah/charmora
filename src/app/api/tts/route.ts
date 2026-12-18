@@ -86,7 +86,13 @@ export async function POST(request: NextRequest) {
   if (response.status === 429) {
     const header = Number(response.headers.get("retry-after"));
     retryAfter = Number.isFinite(header) && header > 0 ? header : 20;
-    message = "The Cloud voice is busy. Waiting a moment before trying again.";
+    if (/per day|\(TPD\)|\(RPD\)/i.test(message)) {
+      // The daily allowance is gone; waiting a minute won't help.
+      code = "daily_limit";
+      message = "Today's Cloud voice allowance is used up. It refills within a day.";
+    } else {
+      message = "The Cloud voice is busy. Waiting a moment before trying again.";
+    }
   }
   const status = response.status === 429 ? 429 : response.status === 401 || code === "model_terms_required" ? 403 : 502;
   return NextResponse.json({ error: message, code, retryAfter }, { status });

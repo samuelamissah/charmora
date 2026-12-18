@@ -133,15 +133,24 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
       },
       onSlow: () => {
         toast("This device is slow to make the Neural voice", {
-          description: "The Cloud voice is made on a server, so it plays without the pauses.",
+          description: "The System voice starts instantly and never pauses, though it sounds flatter.",
           duration: 12000,
           action: {
-            label: "Use Cloud",
-            onClick: () => {
-              const { setSettings } = useAppStore.getState();
-              setSettings({ engine: "groq", voiceId: "groq:hannah" });
-            },
+            label: "Use System",
+            onClick: () => useAppStore.getState().setSettings({ engine: "webspeech", voiceId: "__default__" }),
           },
+        });
+      },
+      onCloudLimit: (index) => {
+        // Carry on with the on-device voice from the same sentence.
+        const { settings, setSettings } = useAppStore.getState();
+        const next = { ...settings, engine: "kokoro" as const, voiceId: "af_heart" };
+        setSettings(next);
+        controller.setSettings(next);
+        void controller.play(index);
+        toast("Switched to the Neural voice", {
+          description: "Today's Cloud voice allowance is used up, so reading carries on with the on-device voice.",
+          duration: 8000,
         });
       },
     });

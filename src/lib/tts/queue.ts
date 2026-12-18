@@ -26,8 +26,11 @@ export function abortError() {
 
 export class SerialQueue {
   private jobs: Job<unknown>[] = [];
-  private running = false;
+  private running = 0;
   private counter = 0;
+
+  /** How many jobs may run at once (1 for on-device speech). */
+  constructor(private readonly concurrency = 1) {}
 
   add<T>(run: () => Promise<T>, options: QueueOptions = {}): Promise<T> {
     if (options.signal?.aborted) return Promise.reject(abortError());
@@ -63,16 +66,17 @@ export class SerialQueue {
   }
 
   private async next() {
-    if (this.running) return;
+    if (this.running >= this.concurrency) return;
     const job = this.jobs.shift();
     if (!job) return;
-    this.running = true;
+    this.running += 1;
+    void this.next();
     try {
       job.resolve(await job.run());
     } catch (error) {
       job.reject(error);
     } finally {
-      this.running = false;
+      this.running -= 1;
       void this.next();
     }
   }
