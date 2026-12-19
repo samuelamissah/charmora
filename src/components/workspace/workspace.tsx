@@ -107,7 +107,7 @@ export function Workspace() {
 
   if (!document && sourceBusy) {
     return (
-      <div className="mx-auto max-w-2xl pt-10" role="status">
+      <div className="max-w-2xl pt-4" role="status">
         <p className="kicker">One moment</p>
         <p className="mt-3 font-display text-[2rem] leading-tight text-plum dark:text-foreground">
           {sourceBusy.kind === "book" ? `Opening ${libraryBook(sourceBusy.slug)?.title ?? "the book"}…` : `${sourceBusy.message}…`}

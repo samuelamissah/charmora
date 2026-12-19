@@ -83,6 +83,18 @@
     overflow-x: clip;
   }
 
+  /* Opening a menu or dialog must not nudge the page sideways. Radix adds a
+     right margin to make up for a scrollbar it expects to hide, but with the
+     scrollbar kept in its own gutter nothing needs making up for. */
+  html {
+    scrollbar-gutter: stable;
+  }
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+    padding-right: 0 !important;
+    --removed-body-scroll-bar-size: 0px !important;
+  }
+
   body {
     /* No double-tap zoom when tapping sentences quickly. */
     touch-action: manipulation;

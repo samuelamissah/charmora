@@ -136,7 +136,8 @@ export function AudioPlayer() {
     <>
       <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 border-b border-white/10 bg-plum md:bottom-0 md:border-b-0 text-plum-foreground shadow-[0_-10px_30px_-18px_rgba(42,22,34,0.6)]">
         {(isLoading || state === "error") && (
-          <div className="border-b border-white/10 px-4 py-2 text-xs sm:px-8">
+          // Floats above the bar so the bar itself never changes height.
+          <div className="absolute inset-x-0 bottom-full border-b border-white/10 bg-plum px-4 py-2 text-xs sm:px-8">
             <div className="mx-auto flex max-w-[1320px] items-center gap-3">
               {isLoading ? (
                 <>

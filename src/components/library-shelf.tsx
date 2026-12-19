@@ -17,7 +17,7 @@ export function LibraryShelf({ compact = false, className }: { compact?: boolean
     <ul
       className={cn(
         // Phones: a row you swipe through, like a real shelf. Wider screens: a grid.
-        "no-scrollbar -mx-4 flex snap-x gap-5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:overflow-visible sm:px-0",
+        "no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:overflow-visible sm:px-0",
         compact ? "sm:grid-cols-6 sm:gap-4" : "sm:grid-cols-3 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-6",
         className,
       )}

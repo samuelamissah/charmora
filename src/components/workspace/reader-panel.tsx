@@ -98,13 +98,24 @@ export function ReaderPanel() {
     if (state === "playing") setDetached(false);
   }, [state]);
 
+  /**
+   * The sentence being spoken (falling back to its paragraph). Following the
+   * sentence, not the paragraph, matters: a long paragraph is always partly
+   * off screen, which used to make the page jump back to its start each time
+   * a new sentence began.
+   */
+  const activeSentence = React.useCallback(
+    () => (window.document.querySelector("[data-current-sentence]") as HTMLElement | null) ?? activeRef.current,
+    [],
+  );
+
   /** Bring the spoken sentence to about a third of the way down the visible area. */
   const scrollToActive = React.useCallback((smooth: boolean) => {
-    const el = activeRef.current;
+    const el = activeSentence();
     if (!el) return;
     const top = window.scrollY + el.getBoundingClientRect().top - window.innerHeight * 0.3;
     window.scrollTo({ top: Math.max(0, top), behavior: smooth ? "smooth" : "auto" });
-  }, []);
+  }, [activeSentence]);
 
   const backToVoice = React.useCallback(() => {
     setDetached(false);
@@ -130,13 +141,13 @@ export function ReaderPanel() {
   // visible area (between the header and the player), so the page stays still
   // for several sentences at a time.
   React.useEffect(() => {
-    const el = activeRef.current;
+    const el = activeSentence();
     if (!follow || detached || state !== "playing" || !el) return;
     const rect = el.getBoundingClientRect();
     const reservedBottom = window.innerWidth < 768 ? 200 : 120;
     if (rect.top >= 72 && rect.bottom <= window.innerHeight - reservedBottom) return;
     scrollToActive(true);
-  }, [currentIndex, follow, detached, state, scrollToActive]);
+  }, [currentIndex, follow, detached, state, scrollToActive, activeSentence]);
 
   // Clicking a sentence reads from it: jumps while playing, starts playback otherwise.
   const readFrom = React.useCallback(
@@ -337,6 +348,7 @@ function BlockText({
             <span
               role="button"
               tabIndex={0}
+              data-current-sentence={isCurrent ? "" : undefined}
               onClick={() => onSeek(segment.index)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {

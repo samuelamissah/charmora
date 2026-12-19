@@ -355,9 +355,8 @@ export class NarrationController {
 
       if (token !== this.token) return;
 
-      if (this.settings.gap > 0) {
-        await delay(this.settings.gap * 1000);
-      }
+      const pause = this.pauseAfter(index);
+      if (pause > 0) await delay(pause * 1000);
       if (token !== this.token) return;
 
       this.elapsedBeforeSegment += this.estimateSegmentDuration(index);
@@ -517,10 +516,11 @@ export class NarrationController {
     const promise = request
       .then((result) => {
         if (this.aborts.get(index) === controller) this.aborts.delete(index);
+        const samples = trimSilence(result.samples, result.sampleRate);
         const audio: CachedAudio = {
-          samples: result.samples,
+          samples,
           sampleRate: result.sampleRate,
-          duration: result.duration,
+          duration: samples.length / result.sampleRate,
         };
         if (generation === this.generation) {
           this.cache.set(index, audio);
@@ -751,6 +751,19 @@ export class NarrationController {
     return { ...audio, samples: this.applyPitch(audio.samples) };
   }
 
+  /**
+   * Silence after a piece: the full pause after a sentence, a longer one at the
+   * end of a paragraph, and almost none where a long sentence was split in two.
+   */
+  pauseAfter(index: number): number {
+    const segment = this.segments[index];
+    const next = this.segments[index + 1];
+    const gap = this.settings.gap;
+    if (!segment) return gap;
+    if (next && next.blockId !== segment.blockId) return gap + 0.2;
+    return /[.!?…:;]["”’')\]]*$/.test(segment.text.trim()) ? gap : Math.min(gap, 0.06);
+  }
+
   /** Set the master volume, optionally fading over `seconds`. */
   setVolume(volume: number, seconds = 0) {
     this.volume = Math.max(0, Math.min(1, volume));
@@ -767,6 +780,30 @@ export class NarrationController {
     this.state = state;
     this.callbacks.onState?.(state, message);
   }
+}
+
+/**
+ * Kokoro pads every clip with about 0.3 s of silence before and 0.45 s after.
+ * Between sentences that added up to a second of dead air, so cut it back to a
+ * natural breath; the pause setting then controls the gap. Edges are faded so
+ * the cut never clicks.
+ */
+export function trimSilence(samples: Float32Array, sampleRate: number): Float32Array {
+  const threshold = 0.01;
+  let start = 0;
+  while (start < samples.length && Math.abs(samples[start]) < threshold) start += 1;
+  let end = samples.length - 1;
+  while (end > start && Math.abs(samples[end]) < threshold) end -= 1;
+  if (start >= end) return samples;
+  start = Math.max(0, start - Math.round(sampleRate * 0.03));
+  end = Math.min(samples.length, end + Math.round(sampleRate * 0.09));
+  const out = samples.slice(start, end);
+  const fade = Math.min(Math.round(sampleRate * 0.008), Math.floor(out.length / 2));
+  for (let i = 0; i < fade; i += 1) {
+    out[i] *= i / fade;
+    out[out.length - 1 - i] *= i / fade;
+  }
+  return out;
 }
 
 function delay(ms: number): Promise<void> {

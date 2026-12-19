@@ -114,6 +114,9 @@ const config: Config = {
       },
     },
   },
+  // Phones have no hover: without this a tapped cover stays "lifted" and
+  // things appear to jump. Hover styles now apply only where a mouse exists.
+  future: { hoverOnlyWhenSupported: true },
   plugins: [require("tailwindcss-animate")],
 };
 

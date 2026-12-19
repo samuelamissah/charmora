@@ -183,7 +183,7 @@ export default function LandingPage() {
                 opens in the reader.
               </p>
             </div>
-            <ul className="no-scrollbar -mx-5 mt-12 flex snap-x gap-6 overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-x-8 sm:gap-y-12 sm:overflow-visible sm:px-0 lg:grid-cols-6">
+            <ul className="no-scrollbar -mx-5 mt-12 flex snap-x scroll-px-5 gap-6 overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-x-8 sm:gap-y-12 sm:overflow-visible sm:px-0 lg:grid-cols-6">
               {LIBRARY.map((book, i) => (
                 <li key={book.slug} className="w-[150px] shrink-0 snap-start sm:w-auto">
                   <Link href={`/app/workspace?book=${book.slug}`} className="group block">
