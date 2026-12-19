@@ -14,6 +14,8 @@ import { pitchShift } from "./audio";
 import { KokoroEngine, type ModelProgress } from "./engine";
 import { getKokoroEngine } from "./engine";
 import { GroqVoiceError, synthesizeGroq } from "./groq-voice";
+import { endsInsideQuote, hasDialogue, splitDialogue } from "./dialogue";
+import type { QueueOptions } from "./queue";
 import { backoff, isNetworkError, isOffline } from "@/lib/net";
 import {
   cancelWebSpeech,
@@ -79,6 +81,9 @@ export class NarrationController {
   private elapsedBeforeSegment = 0;
   private modelLoading: Promise<void> | null = null;
   private utterance: SpeechSynthesisUtterance | null = null;
+  /** Master volume, used by the sleep timer's fade-out. */
+  private gain: GainNode | null = null;
+  private volume = 1;
 
   constructor(settings: SynthesisSettings) {
     this.settings = settings;
@@ -93,8 +98,9 @@ export class NarrationController {
     const engineChanged = settings.engine !== this.settings.engine;
     // Kokoro bakes the speed into the audio, so a new speed needs new audio too.
     const speedChanged = settings.speed !== this.settings.speed;
+    const dialogueChanged = (settings.dialogueVoiceId ?? "") !== (this.settings.dialogueVoiceId ?? "");
     this.settings = settings;
-    if (voiceChanged || engineChanged || speedChanged) {
+    if (voiceChanged || engineChanged || speedChanged || dialogueChanged) {
       this.resetAudio();
       this.stalls = 0;
       if (this.state === "playing") {
@@ -386,7 +392,7 @@ export class NarrationController {
     await new Promise<void>((resolve) => {
       const node = ctx.createBufferSource();
       node.buffer = buffer;
-      node.connect(this.output ?? ctx.destination);
+      node.connect(this.gain ?? this.output ?? ctx.destination);
       node.onended = () => {
         if (this.source === node) this.source = null;
         resolve();
@@ -423,6 +429,7 @@ export class NarrationController {
         lang: undefined,
         rate: this.settings.speed,
         pitch: this.settings.pitch,
+        volume: this.volume,
         onStart: () => {
           this.startedAt = performance.now();
           this.tickProgressWebSpeech(token, startedAt);
@@ -506,10 +513,7 @@ export class NarrationController {
     this.aborts.set(index, controller);
     // Sentence index as priority: the one being waited for always goes first.
     const options = { priority: index, signal: controller.signal };
-    const request =
-      this.settings.engine === "groq"
-        ? synthesizeGroq(segment.text, this.settings.voiceId, this.settings.speed, options)
-        : this.engine.synthesize(segment.text, this.settings.voiceId, this.settings.speed, options);
+    const request = this.synthesizeSpeech(segment.text, options, this.quotedAt(index));
     const promise = request
       .then((result) => {
         if (this.aborts.get(index) === controller) this.aborts.delete(index);
@@ -541,6 +545,8 @@ export class NarrationController {
       const ctx = new Ctor();
       this.audioCtx = ctx;
       this.output = ctx.destination;
+      this.gain = ctx.createGain();
+      this.gain.gain.value = this.volume;
 
       // Safari: treat this as media playback (ignores the mute switch, survives locking).
       const nav = navigator as Navigator & { audioSession?: { type: string } };
@@ -564,12 +570,17 @@ export class NarrationController {
           this.mediaEl = null;
         }
       }
+      this.gain.connect(this.output);
     }
     if (this.audioCtx.state === "suspended") void this.audioCtx.resume();
     if (this.mediaEl?.paused) {
       this.mediaEl.play().catch(() => {
         // Element playback refused: fall back to the speakers directly.
-        if (this.audioCtx) this.output = this.audioCtx.destination;
+        if (this.audioCtx) {
+          this.output = this.audioCtx.destination;
+          this.gain?.disconnect();
+          this.gain?.connect(this.output);
+        }
         this.mediaEl = null;
       });
     }
@@ -674,6 +685,82 @@ export class NarrationController {
 
   getCacheFor(indices: number[]): CachedAudio[] {
     return indices.map((i) => this.cache.get(i)).filter((a): a is CachedAudio => !!a);
+  }
+
+  /**
+   * Speech for one piece of text with the current settings: the narrator's
+   * voice, with quoted speech in the dialogue voice when one is chosen.
+   */
+  private async synthesizeSpeech(text: string, options: QueueOptions, startsQuoted = false): Promise<CachedAudio> {
+    const { engine, voiceId, speed } = this.settings;
+    const dialogueVoice = this.dialogueVoice();
+    const one = (piece: string, voice: string) =>
+      engine === "groq"
+        ? synthesizeGroq(piece, voice, speed, options)
+        : this.engine.synthesize(piece, voice, speed, options);
+
+    if (!dialogueVoice || (!hasDialogue(text) && !startsQuoted)) return one(text, voiceId);
+    const runs = splitDialogue(text, startsQuoted);
+    if (runs.length === 0) return one(text, voiceId);
+    if (runs.length === 1) return one(runs[0].text, runs[0].quoted ? dialogueVoice : voiceId);
+
+    const parts = await Promise.all(runs.map((run) => one(run.text, run.quoted ? dialogueVoice : voiceId)));
+    const sampleRate = parts[0].sampleRate;
+    const pause = Math.round(sampleRate * 0.12);
+    const length = parts.reduce((n, p) => n + p.samples.length, 0) + pause * (parts.length - 1);
+    const samples = new Float32Array(length);
+    let offset = 0;
+    parts.forEach((part, i) => {
+      samples.set(part.samples, offset);
+      offset += part.samples.length + (i < parts.length - 1 ? pause : 0);
+    });
+    return { samples, sampleRate, duration: length / sampleRate };
+  }
+
+  /** The dialogue voice, if one is set and belongs to the engine in use. */
+  private dialogueVoice(): string | null {
+    const id = this.settings.dialogueVoiceId;
+    if (!id || id === this.settings.voiceId) return null;
+    if (this.settings.engine === "groq") return id.startsWith("groq:") ? id : null;
+    if (this.settings.engine === "kokoro") return id.startsWith("groq:") || id === "__default__" ? null : id;
+    return null;
+  }
+
+  /** Whether sentence `index` starts inside a quotation opened earlier in its paragraph. */
+  private quotedAt(index: number): boolean {
+    const segment = this.segments[index];
+    if (!segment || !this.dialogueVoice()) return false;
+    let first = index;
+    while (first > 0 && this.segments[first - 1].blockId === segment.blockId) first -= 1;
+    let quoted = false;
+    for (let i = first; i < index; i += 1) quoted = endsInsideQuote(this.segments[i].text, quoted);
+    return quoted;
+  }
+
+  /**
+   * One-off speech outside the reading queue (quote clips, recaps). The System
+   * voice can't be recorded, so it uses the Neural voice instead.
+   */
+  async synthesizeText(text: string, options: QueueOptions = {}): Promise<CachedAudio> {
+    if (this.settings.engine === "webspeech") {
+      await this.engine.init((p) => this.callbacks.onModelProgress?.(p));
+      return this.engine.synthesize(text, "af_heart", this.settings.speed, { priority: -1, ...options });
+    }
+    if (this.settings.engine === "kokoro") await this.engine.init((p) => this.callbacks.onModelProgress?.(p));
+    const audio = await this.synthesizeSpeech(text, { priority: -1, ...options });
+    return { ...audio, samples: this.applyPitch(audio.samples) };
+  }
+
+  /** Set the master volume, optionally fading over `seconds`. */
+  setVolume(volume: number, seconds = 0) {
+    this.volume = Math.max(0, Math.min(1, volume));
+    const gain = this.gain;
+    if (!gain || !this.audioCtx) return;
+    const now = this.audioCtx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    if (seconds > 0) gain.gain.linearRampToValueAtTime(this.volume, now + seconds);
+    else gain.gain.setValueAtTime(this.volume, now);
   }
 
   private setState(state: NarrationState, message?: string) {

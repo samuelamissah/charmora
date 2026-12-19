@@ -9,11 +9,15 @@ import { useNarration } from "@/hooks/use-narration";
 import { useAppStore } from "@/lib/store/app-store";
 import { voiceLabel } from "@/lib/tts/voices";
 import { NowPlaying } from "./now-playing";
+import { ShareClipDialog } from "./share-clip-dialog";
+import { BedtimeOverlay } from "./bedtime-overlay";
 import {
+  AmbientMenu,
   BookmarkButton,
   ChapterButton,
   PlayButton,
   SeekBar,
+  ShareLineButton,
   SkipSecondsButton,
   SleepTimerMenu,
   TransportButton,
@@ -42,6 +46,7 @@ export function AudioPlayer() {
   const cycleSpeed = useCycleSpeed();
   const overall = useOverallProgress();
   const [expanded, setExpanded] = React.useState(false);
+  const [sharing, setSharing] = React.useState(false);
 
   const isPlaying = state === "playing";
   const isLoading = state === "loading";
@@ -226,7 +231,9 @@ export function AudioPlayer() {
             >
               {Number(settings.speed.toFixed(2))}×
             </button>
+            <ShareLineButton onClick={() => setSharing(true)} className="hidden lg:grid" />
             <BookmarkButton className="hidden sm:grid" />
+            <AmbientMenu className="hidden sm:flex" />
             <SleepTimerMenu className="hidden sm:flex" />
             <TransportButton label="Open now playing" onClick={() => setExpanded(true)} disabled={!document}>
               <ChevronUp className="h-5 w-5" />
@@ -243,7 +250,9 @@ export function AudioPlayer() {
         </div>
       </div>
 
-      <NowPlaying open={expanded} onOpenChange={setExpanded} />
+      <NowPlaying open={expanded} onOpenChange={setExpanded} onShare={() => setSharing(true)} />
+      <ShareClipDialog open={sharing} onOpenChange={setSharing} />
+      <BedtimeOverlay />
     </>,
     window.document.body,
   );

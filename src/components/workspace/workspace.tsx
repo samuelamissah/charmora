@@ -11,6 +11,10 @@ import { PlaybackSettings } from "./playback-settings";
 import { ExportPanel } from "./export-panel";
 import { AssistPanel } from "./assist-panel";
 import { FindPanel } from "./find-panel";
+import { RecapCard } from "./recap-card";
+import { useOpenSource } from "@/hooks/use-open-source";
+import { normalizeLink } from "@/lib/extraction/web";
+import { libraryBook } from "@/lib/library/catalog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDocumentIngest } from "@/hooks/use-document-ingest";
 import { useMounted } from "@/hooks/use-mounted";
@@ -36,6 +40,34 @@ export function Workspace() {
   const undoSnapshot = useAppStore((s) => s.undoSnapshot);
   const undoReplace = useAppStore((s) => s.undoReplace);
   const { ingestFile, ingestText, stage, busy } = useDocumentIngest();
+  const { openBook, openLink, busy: sourceBusy, cancel: cancelSource } = useOpenSource();
+  const openLibrarySlug = useAppStore((s) => s.openLibrarySlug);
+
+  // Things arriving from outside: a link or text shared to the installed app
+  // (Android share sheet), a book picked on the home page, or the library book
+  // that was open last time (its text isn't stored, so fetch it again).
+  const handledIncoming = React.useRef(false);
+  React.useEffect(() => {
+    if (!hydrated || handledIncoming.current) return;
+    handledIncoming.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const book = params.get("book");
+    const shared = [params.get("url"), params.get("text")].filter(Boolean).join(" ").trim();
+    if (book || shared || params.has("title")) window.history.replaceState(null, "", "/app/workspace");
+    if (book && libraryBook(book)) {
+      void openBook(book, { navigate: false });
+      return;
+    }
+    if (shared) {
+      const link = normalizeLink(shared);
+      if (link) void openLink(link, { navigate: false });
+      else void ingestText(shared, params.get("title") || "Shared text");
+      return;
+    }
+    if (!useAppStore.getState().document && openLibrarySlug) {
+      void openBook(openLibrarySlug, { navigate: false, quiet: true });
+    }
+  }, [hydrated, openBook, openLink, ingestText, openLibrarySlug]);
 
   const [ocrLang, setOcrLang] = React.useState("eng");
   const [tab, setTab] = React.useState<string>("voice");
@@ -73,9 +105,27 @@ export function Workspace() {
     );
   }
 
+  if (!document && sourceBusy) {
+    return (
+      <div className="mx-auto max-w-2xl pt-10" role="status">
+        <p className="kicker">One moment</p>
+        <p className="mt-3 font-display text-[2rem] leading-tight text-plum dark:text-foreground">
+          {sourceBusy.kind === "book" ? `Opening ${libraryBook(sourceBusy.slug)?.title ?? "the book"}…` : `${sourceBusy.message}…`}
+        </p>
+        <div className="mt-6 h-[3px] w-64 overflow-hidden rounded-full bg-border">
+          <div className="h-full w-full animate-pulse rounded-full bg-gold/70" />
+        </div>
+        <button type="button" className="link mt-6 text-sm text-muted-foreground" onClick={cancelSource}>
+          Cancel
+        </button>
+      </div>
+    );
+  }
+
   if (!document) {
     return (
       <UploadZone
+        onLink={(url) => void openLink(url, { navigate: false })}
         busy={busy}
         stage={stage}
         ocrLang={ocrLang}
@@ -193,7 +243,10 @@ export function Workspace() {
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_360px] xl:gap-14">
-        <ReaderPanel />
+        <div className="min-w-0">
+          <RecapCard />
+          <ReaderPanel />
+        </div>
 
         <aside className="order-first min-w-0 lg:sticky lg:top-24 lg:order-none lg:max-h-[calc(100vh-13rem)] lg:self-start lg:overflow-y-auto">
           {/* On phones the panel sits above the text and starts folded away. */}

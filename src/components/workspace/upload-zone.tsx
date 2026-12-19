@@ -7,6 +7,9 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { LibraryShelf } from "@/components/library-shelf";
+import { normalizeLink } from "@/lib/extraction/web";
 import { cn } from "@/lib/utils";
 import type { ProgressStage } from "@/lib/types";
 
@@ -32,9 +35,12 @@ interface UploadZoneProps {
   onOcrLangChange: (value: string) => void;
   onFile: (file: File, options: { ocr: boolean; ocrLang: string }) => void;
   onText: (text: string) => void;
+  onLink: (url: string) => void;
 }
 
-export function UploadZone({ busy, stage, ocrLang, onOcrLangChange, onFile, onText }: UploadZoneProps) {
+export function UploadZone({ busy, stage, ocrLang, onOcrLangChange, onFile, onText, onLink }: UploadZoneProps) {
+  const [link, setLink] = React.useState("");
+  const linkUrl = normalizeLink(link);
   const [dragging, setDragging] = React.useState(false);
   const [ocrEnabled, setOcrEnabled] = React.useState(true);
   const [pasted, setPasted] = React.useState("");
@@ -55,14 +61,14 @@ export function UploadZone({ busy, stage, ocrLang, onOcrLangChange, onFile, onTe
     <div className="mx-auto w-full max-w-2xl pt-4">
       <h1 className="font-display text-[2.6rem] leading-[1.05] text-plum dark:text-foreground tracking-[-0.01em] sm:text-[3.4rem]">What are we reading?</h1>
       <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted-foreground">
-        Open a file or paste some text. It&apos;s read on this device. Nothing is uploaded unless you use clean-up or summaries
-        later.
+        Open a file, paste some text or a link, or start with one of the free classics below.
       </p>
 
       <Tabs defaultValue="upload" className="mt-10">
         <TabsList>
           <TabsTrigger value="upload">Open a file</TabsTrigger>
           <TabsTrigger value="paste">Paste text</TabsTrigger>
+          <TabsTrigger value="link">Web link</TabsTrigger>
         </TabsList>
 
         <TabsContent value="upload">
@@ -183,7 +189,55 @@ export function UploadZone({ busy, stage, ocrLang, onOcrLangChange, onFile, onTe
             </div>
           </div>
         </TabsContent>
+
+        <TabsContent value="link">
+          <form
+            className="border border-input bg-card px-5 py-8 sm:px-8"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (linkUrl) onLink(linkUrl);
+            }}
+          >
+            <label htmlFor="link-input" className="font-display text-2xl">
+              Listen to an article
+            </label>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Paste a link to a news story, blog post, essay or PDF. Charmora keeps the article and drops the menus
+              and adverts.
+            </p>
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <Input
+                id="link-input"
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                placeholder="https://"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                className="h-11 flex-1"
+              />
+              <Button type="submit" size="lg" disabled={!linkUrl}>
+                Read it to me
+              </Button>
+            </div>
+            <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+              The page is fetched by Charmora&apos;s server (your browser can&apos;t fetch other sites itself), then
+              read here. Pages behind a sign-in or paywall can&apos;t be read. On Android, install the app and use
+              Share → Charmora from any browser.
+            </p>
+          </form>
+        </TabsContent>
       </Tabs>
+
+      <section className="mt-14 border-t border-border pt-8" aria-labelledby="classics-heading">
+        <div className="mb-5 flex items-baseline justify-between gap-4">
+          <h2 id="classics-heading" className="font-display text-2xl">
+            Or start with a classic
+          </h2>
+          <span className="text-xs text-muted-foreground">Free, ready to play</span>
+        </div>
+        <LibraryShelf compact />
+      </section>
     </div>
   );
 }

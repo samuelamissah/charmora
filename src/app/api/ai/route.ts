@@ -24,7 +24,7 @@ const MAX_CLEANUP_CHARS = 6_000;
 const MAX_CLEANUP_PARAGRAPHS = 60;
 const MAX_SUMMARY_CHARS = 14_000;
 
-type Task = "cleanup" | "notes" | "summary";
+type Task = "cleanup" | "notes" | "summary" | "recap";
 
 /** The model actually in use; replaced if Groq says the configured one is gone. */
 let resolvedModel: string | null = null;
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let body: { task?: Task; paragraphs?: unknown; text?: unknown; length?: unknown };
+  let body: { task?: Task; paragraphs?: unknown; text?: unknown; length?: unknown; title?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -82,6 +82,8 @@ export async function POST(request: NextRequest) {
       case "notes":
       case "summary":
         return await summarize(key, body.task, body.text, body.length);
+      case "recap":
+        return await recap(key, body.text, body.title);
       default:
         return NextResponse.json({ error: "Unknown task." }, { status: 400 });
     }
@@ -169,6 +171,27 @@ async function summarize(key: string, task: "notes" | "summary", text: unknown, 
   });
 
   return NextResponse.json({ text: content.trim() });
+}
+
+const RECAP_PROMPT = `A listener is coming back to a book or document they were listening to. You get the passage they heard just before they stopped. Write a short "Previously" recap so they can pick up the thread: two to four sentences of plain, warm prose in the present tense, about what has just been happening or being argued, with the names that matter. Say nothing about what comes next and invent nothing. No preamble, no headings, no quotation marks around the whole thing. Write in the same language as the passage.`;
+
+async function recap(key: string, text: unknown, title: unknown) {
+  if (typeof text !== "string" || !text.trim()) {
+    return NextResponse.json({ error: "text is required." }, { status: 400 });
+  }
+  if (text.length > MAX_SUMMARY_CHARS) {
+    return NextResponse.json({ error: "Text too large for one recap request." }, { status: 413 });
+  }
+  const name = typeof title === "string" && title.trim() ? `Title: ${title.trim().slice(0, 200)}\n\n` : "";
+  const content = await groq(key, {
+    messages: [
+      { role: "system", content: RECAP_PROMPT },
+      { role: "user", content: `${name}${text}` },
+    ],
+    temperature: 0.4,
+    max_tokens: 260,
+  });
+  return NextResponse.json({ text: content.trim().replace(/^previously[,:.…]*\s*/i, "") });
 }
 
 /* ------------------------------------------------------------------ */

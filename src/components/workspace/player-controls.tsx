@@ -5,11 +5,12 @@
  * Everything here sits on the plum background.
  */
 import * as React from "react";
-import { Bookmark, BookmarkCheck, Loader2, Moon, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { Bookmark, BookmarkCheck, CloudRain, Loader2, Moon, Pause, Play, Quote, SkipBack, SkipForward } from "lucide-react";
 import { toast } from "sonner";
 
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useNarration, type SleepTimer } from "@/hooks/use-narration";
 import { useAppStore } from "@/lib/store/app-store";
+import { AMBIENT_SOUNDS, getAmbientPlayer } from "@/lib/ambient";
 import { cn, formatDuration } from "@/lib/utils";
 
 export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -308,9 +310,9 @@ export function SleepTimerMenu({ className, align = "end" }: { className?: strin
       ? formatDuration(left)
       : sleep?.kind === "chapter"
         ? "End of chapter"
-        : sleep?.kind === "sentence"
-          ? "Stopping"
-          : null;
+        : null;
+  const bedtime = useAppStore((s) => s.prefs.bedtime);
+  const setPrefs = useAppStore((s) => s.setPrefs);
 
   return (
     <DropdownMenu>
@@ -337,6 +339,17 @@ export function SleepTimerMenu({ className, align = "end" }: { className?: strin
           </DropdownMenuItem>
         ))}
         <DropdownMenuItem onSelect={() => setSleepTimer("chapter")}>End of this chapter</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          checked={bedtime}
+          onCheckedChange={(value) => setPrefs({ bedtime: Boolean(value) })}
+          onSelect={(e) => e.preventDefault()}
+        >
+          Dim the screen while it runs
+        </DropdownMenuCheckboxItem>
+        <p className="px-2 pb-1.5 text-[11px] leading-snug text-muted-foreground">
+          The voice fades out gently at the end.
+        </p>
         {sleep && (
           <>
             <DropdownMenuSeparator />
@@ -345,5 +358,94 @@ export function SleepTimerMenu({ className, align = "end" }: { className?: strin
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/* ---------------------------- background sound --------------------------- */
+
+export function AmbientMenu({ className, align = "end" }: { className?: string; align?: "start" | "center" | "end" }) {
+  const ambient = useAppStore((s) => s.prefs.ambient);
+  const volume = useAppStore((s) => s.prefs.ambientVolume);
+  const setPrefs = useAppStore((s) => s.setPrefs);
+  const { state } = useNarration();
+  const current = AMBIENT_SOUNDS.find((s) => s.id === ambient);
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={current ? `Background sound: ${current.label}` : "Background sound"}
+          title="Background sound"
+          className={cn(
+            "flex h-9 items-center gap-1.5 rounded-full px-2 text-plum-muted transition-colors hover:bg-white/10 hover:text-plum-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70",
+            current && "text-gold hover:text-gold",
+            className,
+          )}
+        >
+          <CloudRain className="h-[17px] w-[17px]" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={align} side="top" className="z-[60] w-[15rem]">
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Play quietly underneath</DropdownMenuLabel>
+        {AMBIENT_SOUNDS.map((sound) => (
+          <DropdownMenuCheckboxItem
+            key={sound.id}
+            checked={ambient === sound.id}
+            onSelect={(e) => e.preventDefault()}
+            onCheckedChange={(on) => {
+              setPrefs({ ambient: on ? sound.id : null });
+              // Start right away inside the tap if the voice is already going.
+              if (on && state === "playing") {
+                const player = getAmbientPlayer();
+                player.setSound(sound.id);
+                player.play();
+              }
+            }}
+          >
+            <span className="flex flex-col">
+              <span>{sound.label}</span>
+              <span className="text-[11px] text-muted-foreground">{sound.hint}</span>
+            </span>
+          </DropdownMenuCheckboxItem>
+        ))}
+        <DropdownMenuSeparator />
+        <div className="px-2 pb-2 pt-1">
+          <div className="mb-2 flex items-baseline justify-between text-xs">
+            <span className="text-muted-foreground">Volume</span>
+            <span className="font-mono tabular-nums text-muted-foreground">{Math.round(volume * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            min={0.05}
+            max={1}
+            step={0.05}
+            value={volume}
+            onChange={(e) => setPrefs({ ambientVolume: Number(e.target.value) })}
+            aria-label="Background sound volume"
+            // Keep arrow keys for the slider, not the menu.
+            onKeyDown={(e) => e.stopPropagation()}
+            className="w-full accent-[hsl(var(--primary))]"
+          />
+        </div>
+        {ambient && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setPrefs({ ambient: null })}>Turn off</DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/* ------------------------------- share a line ---------------------------- */
+
+export function ShareLineButton({ onClick, className }: { onClick: () => void; className?: string }) {
+  const { currentSegment } = useNarration();
+  return (
+    <TransportButton label="Share this line" onClick={onClick} disabled={!currentSegment} className={className}>
+      <Quote className="h-[17px] w-[17px]" />
+    </TransportButton>
   );
 }

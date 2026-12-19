@@ -112,7 +112,11 @@ export interface SynthesisSettings {
   pitch: number;
   /** 0 – 0.5 seconds of silence appended between segments */
   gap: number;
+  /** A second voice (same engine) for speech inside quotation marks; empty = off. */
+  dialogueVoiceId?: string;
 }
+
+export type AmbientSound = "rain" | "fire" | "waves" | "noise";
 
 export interface GeneratedChunk {
   segmentId: string;

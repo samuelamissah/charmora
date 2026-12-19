@@ -2,12 +2,13 @@
  * Charmora service worker.
  *
  * Makes the installed app open offline:
- *  - build assets (/_next/static, fonts, icons, the PDF worker) are cache-first;
+ *  - build assets (/_next/static, fonts, icons, the PDF worker), the free
+ *    library's books and the home-page demo are cache-first;
  *  - pages are network-first with the cached copy as the offline fallback;
  *  - the AI API and other sites are never cached. The voice model and OCR data
  *    are cached by their own libraries.
  */
-const VERSION = "charmora-v1";
+const VERSION = "charmora-v2";
 const SHELL = ["/app/workspace", "/app", "/"];
 
 self.addEventListener("install", (event) => {
@@ -34,6 +35,8 @@ function isStaticAsset(url) {
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/pwa-icon/") ||
     url.pathname === "/pdf.worker.min.mjs" ||
+    url.pathname.startsWith("/library/") ||
+    url.pathname.startsWith("/demo/") ||
     /\.(?:woff2?|png|jpg|svg|ico)$/.test(url.pathname)
   );
 }

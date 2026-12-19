@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type {
+  AmbientSound,
   Bookmark,
   ExtractedDocument,
   HistoryItem,
@@ -24,18 +25,33 @@ export const DEFAULT_SETTINGS: SynthesisSettings = {
   speed: 1,
   pitch: 1,
   gap: 0.25,
+  dialogueVoiceId: "",
 };
+
+export interface ListeningPrefs {
+  /** Background sound under the voice; null = silence. */
+  ambient: AmbientSound | null;
+  /** 0..1 */
+  ambientVolume: number;
+  /** Darken the screen while a sleep timer runs. */
+  bedtime: boolean;
+}
+
+export const DEFAULT_PREFS: ListeningPrefs = { ambient: null, ambientVolume: 0.35, bedtime: true };
 
 interface AppState {
   hydrated: boolean;
   document: ExtractedDocument | null;
   segments: SpeechSegment[];
   settings: SynthesisSettings;
+  prefs: ListeningPrefs;
   history: HistoryItem[];
   readingProgress: Record<string, ReadingProgress>;
   bookmarks: Record<string, Bookmark[]>;
   /** Chapters of the current document that are queued for narration/export. */
   selectedChapterIds: string[];
+  /** The free-library book that's open. Its text isn't saved: it's fetched again on return. */
+  openLibrarySlug: string | null;
   /** In-memory snapshot used to undo AI cleanup or "listen to summary". */
   undoSnapshot: { label: string; document: ExtractedDocument; selectedChapterIds: string[] } | null;
 
@@ -48,6 +64,7 @@ interface AppState {
   replaceDocument: (doc: ExtractedDocument, label: string, selectedIds?: string[]) => void;
   undoReplace: () => void;
   setSettings: (patch: Partial<SynthesisSettings>) => void;
+  setPrefs: (patch: Partial<ListeningPrefs>) => void;
 
   resetSettings: () => void;
   addHistory: (item: Omit<HistoryItem, "id" | "createdAt">) => HistoryItem;
@@ -66,10 +83,12 @@ export const useAppStore = create<AppState>()(
       document: null,
       segments: [],
       settings: DEFAULT_SETTINGS,
+      prefs: DEFAULT_PREFS,
       history: [],
       readingProgress: {},
       bookmarks: {},
       selectedChapterIds: [],
+      openLibrarySlug: null,
       undoSnapshot: null,
 
       setHydrated: (value) => set({ hydrated: value }),
@@ -79,6 +98,7 @@ export const useAppStore = create<AppState>()(
           document,
           segments,
           selectedChapterIds: document ? document.chapters.map((c) => c.id) : [],
+          openLibrarySlug: document?.id.startsWith("library-") ? document.id.slice("library-".length) : null,
           undoSnapshot: null,
         }),
 
@@ -118,6 +138,8 @@ export const useAppStore = create<AppState>()(
       },
 
       setSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
+
+      setPrefs: (patch) => set((state) => ({ prefs: { ...state.prefs, ...patch } })),
 
       resetSettings: () => set({ settings: DEFAULT_SETTINGS }),
 
@@ -167,24 +189,34 @@ export const useAppStore = create<AppState>()(
     {
       name: "doc2voice-store",
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({
+      partialize: (state) => {
+        // Library books are fetched again on return, so their text needn't fill up storage.
+        const keepDoc =
+          Boolean(state.document) &&
+          !state.openLibrarySlug &&
+          (state.document?.characterCount ?? Infinity) <= PERSIST_TEXT_LIMIT;
+        return {
         settings: state.settings,
+        openLibrarySlug: state.openLibrarySlug,
+        prefs: state.prefs,
         history: state.history.map(({ objectUrl: _objectUrl, ...rest }) => rest),
         readingProgress: state.readingProgress,
         bookmarks: state.bookmarks,
-        document:
-          state.document && state.document.characterCount <= PERSIST_TEXT_LIMIT
-            ? state.document
-            : null,
-        segments:
-          state.document && state.document.characterCount <= PERSIST_TEXT_LIMIT
-            ? state.segments
-            : [],
-        selectedChapterIds:
-          state.document && state.document.characterCount <= PERSIST_TEXT_LIMIT
-            ? state.selectedChapterIds
-            : [],
-      }),
+        document: keepDoc ? state.document : null,
+        segments: keepDoc ? state.segments : [],
+        selectedChapterIds: keepDoc ? state.selectedChapterIds : [],
+        };
+      },
+      // Older saves lack newer fields: fill them from the defaults.
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<AppState>;
+        return {
+          ...current,
+          ...saved,
+          settings: { ...DEFAULT_SETTINGS, ...saved.settings },
+          prefs: { ...DEFAULT_PREFS, ...saved.prefs },
+        };
+      },
       onRehydrateStorage: () => (state) => {
         // Older saves have no selection: derive it from the persisted segments.
         if (state?.document && (!state.selectedChapterIds || state.selectedChapterIds.length === 0)) {

@@ -3,6 +3,7 @@
 import { PlaybackSettings } from "@/components/workspace/playback-settings";
 import { VoicePicker } from "@/components/workspace/voice-picker";
 import { useMounted } from "@/hooks/use-mounted";
+import { ListeningPrefs } from "@/components/workspace/listening-prefs";
 
 export default function SettingsPage() {
   const mounted = useMounted();
@@ -33,6 +34,14 @@ export default function SettingsPage() {
           Playback
         </h2>
         <div className="mt-6 max-w-xl">{mounted && <PlaybackSettings />}</div>
+      </section>
+
+      <section className="mt-12 border-t border-border pt-8" aria-labelledby="mood-heading">
+        <p className="kicker">Atmosphere</p>
+        <h2 id="mood-heading" className="mt-2 font-display text-2xl">
+          Sound and sleep
+        </h2>
+        <div className="mt-6 max-w-xl">{mounted && <ListeningPrefs />}</div>
       </section>
     </div>
   );

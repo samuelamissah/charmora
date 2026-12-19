@@ -18,9 +18,18 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/pwa-icon/512", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/pwa-icon/maskable", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
+    // Installed on Android, Charmora appears in the Share menu: share a link
+    // (or some text) from any app and it opens ready to read.
+    share_target: {
+      action: "/app/workspace",
+      method: "GET",
+      enctype: "application/x-www-form-urlencoded",
+      params: { title: "title", text: "text", url: "url" },
+    },
     shortcuts: [
       { name: "Continue listening", url: "/app/workspace" },
       { name: "Library", url: "/app" },
+      { name: "Free classics", url: "/app#classics" },
     ],
   };
 }

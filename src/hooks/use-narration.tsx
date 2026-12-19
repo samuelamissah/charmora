@@ -3,6 +3,8 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { useAppStore } from "@/lib/store/app-store";
+import { useStatsStore } from "@/lib/store/stats-store";
+import { getAmbientPlayer } from "@/lib/ambient";
 import { NarrationController, type NarrationState } from "@/lib/tts/narration";
 import type { ModelProgress } from "@/lib/tts/engine";
 import type { SpeechSegment } from "@/lib/types";
@@ -16,9 +18,11 @@ export interface JumpTarget {
 
 export type SleepTimer =
   | { kind: "time"; minutes: number; endsAt: number }
-  | { kind: "chapter"; chapterId: string }
-  /** Time ran out: stop when the current sentence finishes. */
-  | { kind: "sentence"; index: number };
+  | { kind: "chapter"; chapterId: string };
+
+/** The voice and background sound fade out over this long before the timer stops playback. */
+const SLEEP_FADE_SECONDS = 45;
+export const SLEEP_ENDED_EVENT = "charmora:sleep-ended";
 
 export type SleepOption = number | "chapter" | null;
 
@@ -204,9 +208,17 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
     });
   }, [currentIndex, documentId, documentName, segments, saveProgress]);
 
+  // Background sound: started inside the tap (phones only allow audio to
+  // start there), then kept in step with the voice.
+  const startAmbient = React.useCallback(() => {
+    if (useAppStore.getState().prefs.ambient) getAmbientPlayer().play();
+  }, []);
   const play = React.useCallback(
-    (fromIndex?: number) => void controller.play(fromIndex),
-    [controller],
+    (fromIndex?: number) => {
+      startAmbient();
+      void controller.play(fromIndex);
+    },
+    [controller, startAmbient],
   );
   const pause = React.useCallback(() => controller.pause(), [controller]);
   const stop = React.useCallback(() => controller.stop(), [controller]);
@@ -267,6 +279,36 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
     requestAnimationFrame(revealCurrentSentence);
   }, [controller]);
 
+  const ambient = useAppStore((s) => s.prefs.ambient);
+  const ambientVolume = useAppStore((s) => s.prefs.ambientVolume);
+  React.useEffect(() => {
+    getAmbientPlayer().setSound(ambient);
+  }, [ambient]);
+  React.useEffect(() => {
+    getAmbientPlayer().setVolume(ambientVolume);
+  }, [ambientVolume]);
+  React.useEffect(() => {
+    const player = getAmbientPlayer();
+    if (state === "playing" || state === "loading") player.play();
+    else player.pause();
+  }, [state]);
+
+  // Listening time for the weekly summary, and finished books.
+  React.useEffect(() => {
+    if (state !== "playing") return;
+    const timer = setInterval(() => useStatsStore.getState().addListening(5), 5000);
+    return () => clearInterval(timer);
+  }, [state]);
+  const previousState = React.useRef<NarrationState>("idle");
+  React.useEffect(() => {
+    const was = previousState.current;
+    previousState.current = state;
+    if (was === "playing" && state === "ready" && segments.length > 0 && currentIndex >= segments.length - 1) {
+      const { document } = useAppStore.getState();
+      if (document) useStatsStore.getState().markFinished(document.id, document.metadata.title || document.name);
+    }
+  }, [state, currentIndex, segments.length]);
+
   // Sleep timer
   const [sleep, setSleep] = React.useState<SleepTimer | null>(null);
   const setSleepTimer = React.useCallback(
@@ -280,27 +322,60 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
     [controller],
   );
 
+  /** Stop where we are: pressing play later restarts the current sentence. */
+  const finishSleep = React.useCallback(() => {
+    const index = controller.getIndex();
+    controller.pause();
+    controller.seekTo(index);
+    controller.setVolume(1);
+    setSleep(null);
+    window.dispatchEvent(new Event(SLEEP_ENDED_EVENT));
+    toast("Sleep timer ended", { description: "Press play to carry on from here." });
+  }, [controller]);
+
+  // Timed: fade the voice and the background sound out over the last stretch.
   React.useEffect(() => {
     if (sleep?.kind !== "time") return;
+    let fading = false;
     const timer = setInterval(() => {
-      if (Date.now() >= sleep.endsAt) setSleep({ kind: "sentence", index: controller.getIndex() });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [sleep, controller]);
+      const left = (sleep.endsAt - Date.now()) / 1000;
+      if (left <= SLEEP_FADE_SECONDS && !fading && controller.getState() === "playing") {
+        fading = true;
+        controller.setVolume(0, Math.max(0.5, left));
+        getAmbientPlayer().fade(0, Math.max(0.5, left));
+      }
+      if (left <= 0) finishSleep();
+    }, 500);
+    return () => {
+      clearInterval(timer);
+      // Cancelled part-way through the fade: bring the sound back.
+      if (fading) {
+        controller.setVolume(1, 0.8);
+        getAmbientPlayer().fade(1, 0.8);
+      }
+    };
+  }, [sleep, controller, finishSleep]);
+
+  // End of chapter: soften the last sentence, then stop when the next chapter begins.
+  React.useEffect(() => {
+    if (sleep?.kind !== "chapter") return;
+    const segment = segments[currentIndex];
+    if (!segment) return;
+    if (segment.chapterId !== sleep.chapterId) {
+      finishSleep();
+      return;
+    }
+    if (segments[currentIndex + 1]?.chapterId !== sleep.chapterId && state === "playing") {
+      const seconds = controller.estimateSegmentDuration(currentIndex);
+      controller.setVolume(0.25, seconds);
+      getAmbientPlayer().fade(0.25, seconds);
+    }
+  }, [sleep, currentIndex, segments, state, controller, finishSleep]);
 
   React.useEffect(() => {
-    if (!sleep || sleep.kind === "time") return;
-    const reached =
-      sleep.kind === "sentence"
-        ? currentIndex !== sleep.index
-        : segments[currentIndex] && segments[currentIndex].chapterId !== sleep.chapterId;
-    if (!reached) return;
-    // Stop at the start of the next sentence, so pressing play resumes cleanly there.
-    controller.pause();
-    controller.seekTo(currentIndex);
-    setSleep(null);
-    toast("Sleep timer ended", { description: "Press play to carry on from here." });
-  }, [sleep, currentIndex, segments, controller]);
+    if (sleep) return;
+    controller.setVolume(1, 0.5);
+  }, [sleep, controller]);
 
   // Stop the timer if playback stops by other means at the end of the document.
   React.useEffect(() => {
@@ -309,8 +384,11 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
 
   const toggle = React.useCallback(() => {
     if (controller.getState() === "playing") controller.pause();
-    else void controller.play();
-  }, [controller]);
+    else {
+      startAmbient();
+      void controller.play();
+    }
+  }, [controller, startAmbient]);
 
   React.useEffect(() => () => controller.stop(), [controller]);
 

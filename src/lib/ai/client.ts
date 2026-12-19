@@ -266,3 +266,11 @@ export async function summarizeText(
   onProgress({ done: 1, total: 1 });
   return result.text;
 }
+
+/* ------------------------------ recap ------------------------------ */
+
+/** A "Previously…" recap of the passage heard just before the listener stopped. */
+export async function recapText(text: string, title: string, signal?: AbortSignal): Promise<string> {
+  const result = await post<{ text: string }>({ task: "recap", text: text.slice(-9_000), title }, signal, () => undefined);
+  return result.text;
+}

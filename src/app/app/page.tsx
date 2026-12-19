@@ -4,6 +4,10 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { DocumentCover } from "@/components/document-cover";
+import { LibraryShelf } from "@/components/library-shelf";
+import { WeekSummary } from "@/components/week-summary";
+import { useOpenSource } from "@/hooks/use-open-source";
+import { librarySlug } from "@/lib/library/catalog";
 import { useAppStore } from "@/lib/store/app-store";
 import { useMounted } from "@/hooks/use-mounted";
 import { formatBytes, formatDuration, formatRelativeTime } from "@/lib/utils";
@@ -13,6 +17,7 @@ export default function LibraryPage() {
   const history = useAppStore((s) => s.history);
   const document = useAppStore((s) => s.document);
   const readingProgress = useAppStore((s) => s.readingProgress);
+  const { openBook } = useOpenSource();
 
   const progressEntries = Object.values(readingProgress)
     .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -34,6 +39,10 @@ export default function LibraryPage() {
       <p className="mt-2 text-[15px] text-muted-foreground">
         What you&apos;ve been listening to. It&apos;s all kept in this browser and nowhere else.
       </p>
+
+      <section className="mt-10">
+        <WeekSummary />
+      </section>
 
       <section className="mt-10">
         <h2 className="kicker mb-3">Open now</h2>
@@ -84,10 +93,22 @@ export default function LibraryPage() {
         <section className="mt-12">
           <h2 className="kicker mb-3">Recently read</h2>
           <ul className="divide-y divide-border border-y border-border">
-            {progressEntries.map((entry) => (
+            {progressEntries.map((entry) => {
+              const slug = librarySlug(entry.documentId);
+              return (
               <li key={entry.documentId} className="flex items-center gap-4 py-3 text-sm">
                 <DocumentCover title={entry.documentName.replace(/\.[^.]+$/, "")} format="" image={entry.cover} size="sm" />
-                <span className="min-w-0 flex-1 truncate">{entry.documentName}</span>
+                {slug ? (
+                  <button
+                    type="button"
+                    onClick={() => void openBook(slug)}
+                    className="link min-w-0 flex-1 truncate text-left"
+                  >
+                    {entry.documentName}
+                  </button>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate">{entry.documentName}</span>
+                )}
                 <span className="hidden w-32 shrink-0 sm:block">
                   <span className="block h-[3px] bg-border">
                     <span className="block h-full bg-gold" style={{ width: `${entry.ratio * 100}%` }} />
@@ -100,13 +121,24 @@ export default function LibraryPage() {
                   {formatRelativeTime(entry.updatedAt)}
                 </span>
               </li>
-            ))}
+              );
+            })}
           </ul>
           <p className="mt-2 text-xs text-muted-foreground">
             Open the same file again and it picks up at the saved sentence.
           </p>
         </section>
       )}
+
+      <section className="mt-12" aria-labelledby="classics">
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="classics" className="kicker">
+            Free classics
+          </h2>
+          <span className="text-xs text-muted-foreground">Public-domain books, ready to play</span>
+        </div>
+        <LibraryShelf />
+      </section>
 
       <section className="mt-12">
         <div className="mb-3 flex items-baseline justify-between">

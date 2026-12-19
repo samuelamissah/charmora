@@ -4,6 +4,8 @@ import { DocumentCover } from "@/components/document-cover";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wordmark";
 import { Button } from "@/components/ui/button";
+import { DemoPlayer } from "@/components/landing/demo-player";
+import { LIBRARY, formatListening } from "@/lib/library/catalog";
 
 const STEPS = [
   {
@@ -20,21 +22,41 @@ const STEPS = [
   },
 ];
 
-const SHELF = [
-  { title: "Quarterly Strategy Review", format: "pdf" },
-  { title: "Thesis, Chapter Four", format: "docx" },
-  { title: "Middlemarch", format: "epub" },
-  { title: "Onboarding Handbook", format: "pptx" },
+const FEATURES = [
+  {
+    title: "A second voice for dialogue",
+    body: "Speech in quotation marks can be read by a different voice from the narrator, so a novel sounds like more than one person is in the room.",
+  },
+  {
+    title: "Rain, fire or the sea underneath",
+    body: "Quiet background sound that plays and pauses with the voice. It's made in your browser, so there's nothing extra to download.",
+  },
+  {
+    title: "Bedtime mode",
+    body: "Set a sleep timer and the screen goes dark, then the voice fades out gently instead of stopping mid-word.",
+  },
+  {
+    title: "“Previously…”",
+    body: "Come back to a book after a week and get a two-line reminder of where you were, read aloud if you like.",
+  },
+  {
+    title: "Share a line",
+    body: "Turn the sentence you're hearing into a quote card, an audio clip or a short video for WhatsApp, Instagram or anywhere else.",
+  },
+  {
+    title: "Any article, by link",
+    body: "Paste a link to a story or a PDF and listen to just the article, without the menus and adverts. On Android, share straight from the browser.",
+  },
 ];
 
 const FAQS = [
   {
     q: "Is it actually free?",
-    a: "Yes. The speech model is open source and runs on your computer, so there's no server to pay for and nothing to charge you. No account, no trial, no character limit.",
+    a: "Yes, all of it: the voices, the classics, background sounds, sharing, recaps and exports. The main voice runs on your own device, so there's no server bill to pass on. No account, no trial, no character limit.",
   },
   {
     q: "Where do my documents go?",
-    a: "Nowhere. They're opened and read inside the browser tab. The only downloads are the voice model and OCR data, fetched once from public repositories and cached. The optional clean-up and summary tools are the exception: they send the chapters you choose to Groq, and say so before you use them.",
+    a: "Nowhere. They're opened and read inside the browser tab. The only downloads are the voice model and OCR data, fetched once from public repositories and cached. The exceptions are optional and say so: clean-up, summaries and recaps send the text involved to Groq, and a web link is fetched through Charmora's server.",
   },
   {
     q: "What do clean-up and summary do?",
@@ -65,6 +87,9 @@ export default function LandingPage() {
           <nav className="hidden gap-7 text-sm text-plum-muted md:flex">
             <a href="#how" className="transition-colors hover:text-plum-foreground">
               How it works
+            </a>
+            <a href="#classics" className="transition-colors hover:text-plum-foreground">
+              Free classics
             </a>
             <a href="#privacy" className="transition-colors hover:text-plum-foreground">
               Privacy
@@ -106,51 +131,19 @@ export default function LandingPage() {
               <Button asChild size="lg">
                 <Link href="/app/workspace">Open a document</Link>
               </Button>
-              <Link href="/app/voices" className="link text-[15px] text-plum dark:text-foreground">
-                Hear the voices first
-              </Link>
+              <a href="#classics" className="link text-[15px] text-plum dark:text-foreground">
+                Or pick a free classic
+              </a>
             </div>
-            <p className="mt-7 text-sm text-muted-foreground">Free · No account · Works offline after the first visit</p>
+            <p className="mt-7 text-sm text-muted-foreground">
+              Free, all of it · No account · Works offline after the first visit
+            </p>
           </div>
 
-          {/* The product, as it looks */}
-          <figure className="animate-rise [animation-delay:120ms]">
-            <div className="overflow-hidden rounded-lg border border-border bg-card shadow-[0_30px_60px_-30px_rgba(84,43,70,0.35)]">
-              <div className="flex gap-6 border-b border-border p-6 sm:p-8">
-                <DocumentCover title="Walden" format="epub" author="H. D. Thoreau" size="md" />
-                <div className="min-w-0 self-end">
-                  <p className="kicker">Chapter 2</p>
-                  <p className="mt-1 font-display text-2xl leading-tight text-plum dark:text-foreground">
-                    Where I Lived, and What I Lived For
-                  </p>
-                </div>
-              </div>
-              <div className="px-6 py-6 font-reading text-[16.5px] leading-[1.75] text-foreground/85 sm:px-8">
-                I went to the woods because I wished to live deliberately, to front only the essential facts of life, and
-                see if I could not learn what it had to teach,{" "}
-                <span className="reading-mark rounded-[2px] text-foreground">
-                  and not, when I came to die, discover that I had not lived.
-                </span>
-              </div>
-              <div className="flex items-center gap-4 bg-plum px-6 py-4 text-plum-foreground sm:px-8">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gold text-gold-foreground">
-                  <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
-                    <rect x="2" y="1.5" width="2.6" height="9" rx="0.6" fill="currentColor" />
-                    <rect x="7.4" y="1.5" width="2.6" height="9" rx="0.6" fill="currentColor" />
-                  </svg>
-                </span>
-                <span className="flex-1">
-                  <span className="block h-[3px] overflow-hidden rounded-full bg-white/15">
-                    <span className="block h-full w-[38%] rounded-full bg-gold" />
-                  </span>
-                </span>
-                <span className="font-mono text-[11px] tabular-nums text-plum-muted">14:02 / 37:40</span>
-              </div>
-            </div>
-            <figcaption className="mt-3 text-xs text-muted-foreground">
-              The sentence being spoken is marked as it&apos;s read. Text: Henry David Thoreau, 1854.
-            </figcaption>
-          </figure>
+          {/* The product, live: press play */}
+          <div className="animate-rise [animation-delay:120ms]">
+            <DemoPlayer />
+          </div>
         </section>
 
         {/* How it works, on plum */}
@@ -173,19 +166,65 @@ export default function LandingPage() {
               </ol>
             </div>
 
-            <div className="mt-20 flex flex-wrap items-end gap-6 border-t border-white/15 pt-10">
-              {SHELF.map((item, i) => (
-                <div
-                  key={item.title}
-                  className="transition-transform duration-300 hover:-translate-y-1.5"
-                  style={{ marginTop: i % 2 ? 18 : 0 }}
-                >
-                  <DocumentCover title={item.title} format={item.format} size="md" />
-                </div>
-              ))}
-              <p className="max-w-xs pb-1 text-sm leading-relaxed text-plum-muted sm:ml-6">
-                Reports, theses, novels, slide decks. Whatever is waiting in your downloads folder.
+          </div>
+        </section>
+
+        {/* Free classics */}
+        <section id="classics" className="scroll-mt-6">
+          <div className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
+            <div className="grid gap-6 lg:grid-cols-[1fr_2fr] lg:items-end">
+              <h2 className="font-display text-[clamp(2rem,7vw,2.6rem)] leading-[1.05] text-plum dark:text-foreground">
+                Nothing to hand?
+                <br />
+                <em className="text-gold">Start here.</em>
+              </h2>
+              <p className="max-w-xl text-[16px] leading-relaxed text-muted-foreground">
+                Six books that belong to everyone, cleaned up and split into chapters, ready to play. Tap one and it
+                opens in the reader.
               </p>
+            </div>
+            <ul className="no-scrollbar -mx-5 mt-12 flex snap-x gap-6 overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-x-8 sm:gap-y-12 sm:overflow-visible sm:px-0 lg:grid-cols-6">
+              {LIBRARY.map((book, i) => (
+                <li key={book.slug} className="w-[150px] shrink-0 snap-start sm:w-auto">
+                  <Link href={`/app/workspace?book=${book.slug}`} className="group block">
+                    <DocumentCover
+                      title={book.title}
+                      format=""
+                      author={book.author}
+                      size="lg"
+                      className="h-[206px] w-[150px] transition-transform duration-300 group-hover:-translate-y-1.5 sm:aspect-[8/11] sm:h-auto sm:w-full"
+                    />
+                    <p className="mt-4 font-display text-[17px] leading-tight text-foreground">{book.title}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {book.author} · {formatListening(book.words)}
+                    </p>
+                    <p className={i < 3 ? "mt-2 text-xs leading-relaxed text-muted-foreground" : "mt-2 hidden text-xs leading-relaxed text-muted-foreground sm:block"}>
+                      {book.blurb}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* Made for listening */}
+        <section className="border-t border-border bg-card">
+          <div className="mx-auto max-w-[1200px] px-5 py-24 sm:px-8">
+            <div className="grid gap-14 lg:grid-cols-[1fr_2fr]">
+              <h2 className="font-display text-[clamp(2rem,7vw,2.6rem)] leading-[1.05] text-plum dark:text-foreground">
+                Made for
+                <br />
+                <em className="text-gold">listening.</em>
+              </h2>
+              <ul className="grid gap-x-10 gap-y-10 sm:grid-cols-2">
+                {FEATURES.map((feature) => (
+                  <li key={feature.title} className="border-t border-border pt-5">
+                    <h3 className="font-display text-[1.35rem] leading-snug text-foreground">{feature.title}</h3>
+                    <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{feature.body}</p>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </section>
@@ -209,8 +248,9 @@ export default function LandingPage() {
                 settings and a list of what you exported. Clearing your browser data removes all of it.
               </p>
               <p className="text-muted-foreground">
-                The one exception is optional. Clean-up and summaries send the chapters you pick to Groq, and say so right next
-                to the button.
+                The exceptions are optional and say so where you use them: clean-up, summaries and recaps send the text
+                involved to Groq, and a web link is fetched by Charmora&apos;s server, because browsers can&apos;t fetch
+                other sites themselves.
               </p>
             </div>
           </div>

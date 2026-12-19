@@ -15,10 +15,12 @@ import { useAppStore } from "@/lib/store/app-store";
 import { voiceLabel } from "@/lib/tts/voices";
 import { cn } from "@/lib/utils";
 import {
+  AmbientMenu,
   BookmarkButton,
   ChapterButton,
   PlayButton,
   SeekBar,
+  ShareLineButton,
   SkipSecondsButton,
   SleepTimerMenu,
   useCycleSpeed,
@@ -28,7 +30,15 @@ import {
 const LINES_BEFORE = 40;
 const LINES_WINDOW = 120;
 
-export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function NowPlaying({
+  open,
+  onOpenChange,
+  onShare,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onShare: () => void;
+}) {
   const { state, currentIndex } = useNarration();
   const document = useAppStore((s) => s.document);
   const segments = useAppStore((s) => s.segments);
@@ -203,7 +213,9 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
                   {Number(settings.speed.toFixed(2))}×
                 </button>
                 <div className="flex items-center gap-1">
+                  <ShareLineButton onClick={onShare} />
                   <BookmarkButton />
+                  <AmbientMenu />
                   <SleepTimerMenu />
                 </div>
               </div>
@@ -227,6 +239,22 @@ export function NowPlaying({ open, onOpenChange }: { open: boolean; onOpenChange
                   <PlayButton size="lg" />
                   <SkipSecondsButton direction="forward" />
                   <ChapterButton direction="next" />
+                </div>
+                <div className="mt-2 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={cycleSpeed}
+                    aria-label={`Reading speed ${settings.speed}x. Click to change.`}
+                    className="h-9 min-w-[3.25rem] rounded-full border border-white/20 px-2 font-mono text-xs tabular-nums"
+                  >
+                    {Number(settings.speed.toFixed(2))}×
+                  </button>
+                  <div className="flex items-center gap-0.5">
+                    <ShareLineButton onClick={onShare} />
+                    <BookmarkButton />
+                    <AmbientMenu />
+                    <SleepTimerMenu />
+                  </div>
                 </div>
               </div>
             </div>

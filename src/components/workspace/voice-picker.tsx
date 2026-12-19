@@ -17,6 +17,7 @@ import { speak } from "@/lib/tts/webspeech";
 import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 import type { VoiceOption } from "@/lib/types";
+import { DialogueVoiceSetting } from "./dialogue-voice";
 
 const PREVIEW_TEXT =
   "It was a bright cold day in April, and I had a long document to get through before dinner.";
@@ -286,6 +287,8 @@ export function VoicePicker({ compact = false }: { compact?: boolean }) {
           The text is sent to Groq; the Neural and System voices never leave your device.
         </p>
       )}
+
+      <DialogueVoiceSetting className="mt-6 border-t border-border pt-5" />
     </div>
   );
 }
