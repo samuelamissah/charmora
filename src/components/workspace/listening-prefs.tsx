@@ -8,6 +8,7 @@ import { useNarrationStatus } from "@/hooks/use-narration";
 import { AMBIENT_SOUNDS, getAmbientPlayer } from "@/lib/ambient";
 import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 /** Background sound and bedtime settings (Settings page). */
 export function ListeningPrefs() {
@@ -15,6 +16,7 @@ export function ListeningPrefs() {
   const setPrefs = useAppStore((s) => s.setPrefs);
   const { state } = useNarrationStatus();
   const [previewing, setPreviewing] = React.useState(false);
+  const fileRef = React.useRef<HTMLInputElement>(null);
   const narrating = state === "playing" || state === "loading";
 
   // Stop a preview when leaving the page, unless the voice is playing anyway.
@@ -65,16 +67,25 @@ export function ListeningPrefs() {
         <p className="mt-1 text-xs text-muted-foreground">
           Plays quietly under the voice and pauses with it. Made on your device; nothing to download.
         </p>
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Background sound">
-          {[{ id: null, label: "None", hint: "Just the voice" }, ...AMBIENT_SOUNDS].map((sound) => {
+        {(
+          [
+            ["Sounds", [{ id: null, label: "None", hint: "Just the voice" }, ...AMBIENT_SOUNDS.filter((s) => !s.music)]],
+            ["Music", AMBIENT_SOUNDS.filter((s) => s.music)],
+          ] as const
+        ).map(([group, sounds]) => (
+        <div key={group} className="mt-4">
+        <p className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">{group}</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={`Background ${group.toLowerCase()}`}>
+          {sounds.map((sound) => {
             const active = prefs.ambient === sound.id;
+            const needsFile = sound.id === "own" && !prefs.ownTrackName;
             return (
               <button
                 key={sound.label}
                 type="button"
                 role="radio"
                 aria-checked={active}
-                onClick={() => pick(sound.id)}
+                onClick={() => (needsFile ? fileRef.current?.click() : pick(sound.id))}
                 className={cn(
                   "rounded-md border px-3 py-2.5 text-left transition-colors",
                   active ? "border-plum bg-plum text-plum-foreground dark:border-gold dark:bg-gold dark:text-gold-foreground" : "border-border hover:border-foreground/40",
@@ -82,11 +93,37 @@ export function ListeningPrefs() {
               >
                 <span className="block text-[13px]">{sound.label}</span>
                 <span className={cn("block text-[11px]", active ? "opacity-80" : "text-muted-foreground")}>
-                  {sound.hint}
+                  {sound.id === "own" && prefs.ownTrackName ? prefs.ownTrackName : sound.hint}
                 </span>
               </button>
             );
           })}
+        </div>
+        </div>
+        ))}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <button type="button" className="link" onClick={() => fileRef.current?.click()}>
+            {prefs.ownTrackName ? "Choose a different song" : "Choose a song from your phone"}
+          </button>
+          <span>It stays in this browser and loops under the voice.</span>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="audio/*"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              void getAmbientPlayer()
+                .setOwnTrack(file)
+                .then(() => {
+                  setPrefs({ ownTrackName: file.name.replace(/\.[^.]+$/, "") });
+                  pick("own");
+                })
+                .catch(() => toast.error("That file couldn't be played. Try an MP3 or M4A."));
+            }}
+          />
         </div>
         <div className={cn("mt-5", !prefs.ambient && "opacity-50")}>
           <div className="mb-3 flex items-baseline justify-between">
@@ -106,6 +143,22 @@ export function ListeningPrefs() {
           />
         </div>
       </div>
+
+      <label className="flex cursor-pointer items-start gap-3 border-t border-border pt-6">
+        <input
+          type="checkbox"
+          checked={prefs.duck}
+          onChange={(e) => setPrefs({ duck: e.target.checked })}
+          className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
+        />
+        <span>
+          <span className="block text-[13px] font-medium">Lower it while the voice speaks</span>
+          <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+            The background dips under each sentence and rises gently in the pauses, like a radio presenter talking
+            over a song. Music dips more than rain or the sea.
+          </span>
+        </span>
+      </label>
 
       <label className="flex cursor-pointer items-start gap-3 border-t border-border pt-6">
         <input

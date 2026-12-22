@@ -145,6 +145,9 @@ export function NarrationProvider({ children }: { children: React.ReactNode }) {
           },
         });
       },
+      onSpeech: (speaking) => {
+        if (useAppStore.getState().prefs.duck) getAmbientPlayer().duck(speaking);
+      },
       onCloudLimit: (index) => {
         // Carry on with the on-device voice from the same sentence.
         const { settings, setSettings } = useAppStore.getState();

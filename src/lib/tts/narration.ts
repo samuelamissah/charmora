@@ -38,6 +38,8 @@ export interface NarrationCallbacks {
   onSlow?: () => void;
   /** The Cloud voice's daily allowance ran out while reading sentence `index`. */
   onCloudLimit?: (index: number) => void;
+  /** The voice started or stopped speaking (for ducking background music). */
+  onSpeech?: (speaking: boolean) => void;
 }
 
 interface CachedAudio {
@@ -394,6 +396,7 @@ export class NarrationController {
       node.connect(this.gain ?? this.output ?? ctx.destination);
       node.onended = () => {
         if (this.source === node) this.source = null;
+        this.callbacks.onSpeech?.(false);
         resolve();
       };
       this.source = node;
@@ -401,6 +404,7 @@ export class NarrationController {
       this.segmentDuration = buffer.duration;
       this.segmentElapsedBase = this.elapsedBeforeSegment;
       node.start();
+      this.callbacks.onSpeech?.(true);
       this.tickProgress(token, buffer.duration);
     });
   }
@@ -430,10 +434,14 @@ export class NarrationController {
         pitch: this.settings.pitch,
         volume: this.volume,
         onStart: () => {
+          this.callbacks.onSpeech?.(true);
           this.startedAt = performance.now();
           this.tickProgressWebSpeech(token, startedAt);
         },
-        onEnd: () => resolve(),
+        onEnd: () => {
+          this.callbacks.onSpeech?.(false);
+          resolve();
+        },
         onError: (error) => {
           if (token === this.token && error !== "interrupted" && error !== "canceled") {
             this.callbacks.onError?.(`Speech error: ${error}`);

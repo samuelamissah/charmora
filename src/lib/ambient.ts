@@ -5,13 +5,23 @@
  * cross-faded, which makes the seam inaudible.
  */
 import type { AmbientSound } from "@/lib/types";
+import { AmbientMusic } from "@/lib/music-gen";
+import { loadFile, saveFile } from "@/lib/file-store";
 
-export const AMBIENT_SOUNDS: { id: AmbientSound; label: string; hint: string }[] = [
+export const AMBIENT_SOUNDS: { id: AmbientSound; label: string; hint: string; music?: boolean }[] = [
   { id: "rain", label: "Rain", hint: "Steady rain on a window" },
   { id: "fire", label: "Fireplace", hint: "A low fire, crackling" },
   { id: "waves", label: "Sea", hint: "Slow waves on a shore" },
   { id: "noise", label: "Soft noise", hint: "Deep, even hush" },
+  { id: "piano", label: "Quiet piano", hint: "Slow notes, never the same twice", music: true },
+  { id: "pads", label: "Warm pads", hint: "Soft chords drifting by", music: true },
+  { id: "own", label: "Your music", hint: "A song from your phone, on repeat", music: true },
 ];
+
+const OWN_TRACK_KEY = "background-track";
+/** How far the background drops while the voice speaks (1 = not at all). */
+const DUCK_LEVEL: Partial<Record<AmbientSound, number>> = { piano: 0.4, pads: 0.45, own: 0.3 };
+const DUCK_NATURE = 0.7;
 
 const LOOP_SECONDS = 16;
 const FADE_SECONDS = 1.5;
@@ -79,6 +89,7 @@ function addBurst(out: Channel, at: number, amp: number, decaySamples: number, t
 }
 
 function makeChannel(sound: AmbientSound, length: number, rate: number, phase: number): Channel {
+  // (Music styles are played live by AmbientMusic, not rendered here.)
   switch (sound) {
     case "rain": {
       const hiss = highpass(pink(length), 400, rate);
@@ -177,6 +188,11 @@ export function renderAmbient(sound: AmbientSound, rate: number): Channel[] {
 class AmbientPlayer {
   private ctx: AudioContext | null = null;
   private gain: GainNode | null = null;
+  /** Lowers the background while the voice is speaking. */
+  private duckGain: GainNode | null = null;
+  private duckTimer: ReturnType<typeof setTimeout> | null = null;
+  private music: AmbientMusic | null = null;
+  private ownBuffer: AudioBuffer | null = null;
   private source: AudioBufferSourceNode | null = null;
   private mediaEl: HTMLAudioElement | null = null;
   private buffers = new Map<AmbientSound, AudioBuffer>();
@@ -191,6 +207,8 @@ class AmbientPlayer {
       this.ctx = ctx;
       this.gain = ctx.createGain();
       this.gain.gain.value = 0;
+      this.duckGain = ctx.createGain();
+      this.duckGain.connect(this.gain);
       // Phones stop Web Audio when the screen locks unless a media element plays it.
       const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
       if (mobile && typeof ctx.createMediaStreamDestination === "function") {
@@ -207,8 +225,9 @@ class AmbientPlayer {
     return this.ctx;
   }
 
-  private buffer(sound: AmbientSound): AudioBuffer {
+  private buffer(sound: AmbientSound): AudioBuffer | null {
     const ctx = this.context();
+    if (sound === "own") return this.ownBuffer;
     let buffer = this.buffers.get(sound);
     if (!buffer) {
       const channels = renderAmbient(sound, ctx.sampleRate);
@@ -219,16 +238,78 @@ class AmbientPlayer {
     return buffer;
   }
 
+  private stopSource() {
+    try {
+      this.source?.stop();
+    } catch {
+      /* not started */
+    }
+    this.source = null;
+    this.music?.stop();
+    this.music = null;
+  }
+
   private startSource() {
-    if (!this.sound || !this.gain) return;
+    if (!this.sound || !this.duckGain) return;
     const ctx = this.context();
-    this.source?.stop();
+    this.stopSource();
+    if (this.sound === "piano" || this.sound === "pads") {
+      this.music = new AmbientMusic(ctx, this.duckGain, this.sound);
+      this.music.start();
+      return;
+    }
+    const buffer = this.buffer(this.sound);
+    if (!buffer) return;
     const source = ctx.createBufferSource();
-    source.buffer = this.buffer(this.sound);
+    source.buffer = buffer;
     source.loop = true;
-    source.connect(this.gain);
+    source.connect(this.duckGain);
     source.start();
     this.source = source;
+  }
+
+  private get running() {
+    return Boolean(this.source || this.music);
+  }
+
+  /** The background song the listener picked, kept in the browser between visits. */
+  async setOwnTrack(file: Blob): Promise<void> {
+    const ctx = this.context();
+    const buffer = await ctx.decodeAudioData(await file.arrayBuffer());
+    this.ownBuffer = buffer;
+    await saveFile(OWN_TRACK_KEY, file);
+    if (this.sound === "own" && this.playing) {
+      this.startSource();
+      this.ramp(this.volume, 1);
+    }
+  }
+
+  private async ensureOwnTrack(): Promise<boolean> {
+    if (this.ownBuffer) return true;
+    const blob = await loadFile(OWN_TRACK_KEY).catch(() => null);
+    if (!blob) return false;
+    this.ownBuffer = await this.context().decodeAudioData(await blob.arrayBuffer());
+    return true;
+  }
+
+  /**
+   * Ducking: dip while the voice speaks, rise gently in the pauses, like a
+   * presenter talking over a song.
+   */
+  duck(speaking: boolean) {
+    if (!this.ctx || !this.duckGain || !this.sound) return;
+    const level = DUCK_LEVEL[this.sound] ?? DUCK_NATURE;
+    const g = this.duckGain.gain;
+    if (this.duckTimer) clearTimeout(this.duckTimer);
+    const apply = (target: number, time: number) => {
+      const now = this.ctx!.currentTime;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      g.setTargetAtTime(target, now, time);
+    };
+    if (speaking) apply(level, 0.12);
+    // Short gaps between sentences only lift it a little; longer pauses bring it back up.
+    else this.duckTimer = setTimeout(() => apply(1, 0.5), 180);
   }
 
   private ramp(target: number, seconds: number) {
@@ -244,15 +325,18 @@ class AmbientPlayer {
     this.sound = sound;
     if (!sound) {
       this.ramp(0, 0.4);
-      const old = this.source;
-      this.source = null;
-      setTimeout(() => old?.stop(), 450);
+      setTimeout(() => {
+        if (!this.sound) this.stopSource();
+      }, 450);
       return;
     }
-    if (this.playing) {
-      this.startSource();
-      this.ramp(this.volume, 1.2);
-    }
+    if (this.playing) void this.restart();
+  }
+
+  private async restart() {
+    if (this.sound === "own" && !(await this.ensureOwnTrack())) return;
+    this.startSource();
+    this.ramp(this.volume, 1.2);
   }
 
   setVolume(volume: number) {
@@ -269,14 +353,20 @@ class AmbientPlayer {
     const ctx = this.context();
     void ctx.resume();
     void this.mediaEl?.play().catch(() => undefined);
-    if (!this.source) this.startSource();
     this.playing = true;
-    this.ramp(this.volume, 1.5);
+    if (!this.running) void this.restart();
+    else this.ramp(this.volume, 1.5);
   }
 
   pause() {
     this.playing = false;
     this.ramp(0, 0.6);
+    // Live music keeps composing otherwise; stop it once it's faded.
+    if (this.music) {
+      setTimeout(() => {
+        if (!this.playing) this.stopSource();
+      }, 700);
+    }
   }
 
   /** Fade to a fraction of the chosen volume (the sleep timer's fade-out). */

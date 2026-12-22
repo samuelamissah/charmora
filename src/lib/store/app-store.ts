@@ -35,9 +35,19 @@ export interface ListeningPrefs {
   ambientVolume: number;
   /** Darken the screen while a sleep timer runs. */
   bedtime: boolean;
+  /** Lower the background while the voice speaks. */
+  duck: boolean;
+  /** Name of the listener's own background song, if they picked one. */
+  ownTrackName: string | null;
 }
 
-export const DEFAULT_PREFS: ListeningPrefs = { ambient: null, ambientVolume: 0.35, bedtime: true };
+export const DEFAULT_PREFS: ListeningPrefs = {
+  ambient: null,
+  ambientVolume: 0.35,
+  bedtime: true,
+  duck: true,
+  ownTrackName: null,
+};
 
 interface AppState {
   hydrated: boolean;

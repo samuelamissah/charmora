@@ -116,7 +116,7 @@ export interface SynthesisSettings {
   dialogueVoiceId?: string;
 }
 
-export type AmbientSound = "rain" | "fire" | "waves" | "noise";
+export type AmbientSound = "rain" | "fire" | "waves" | "noise" | "piano" | "pads" | "own";
 
 export interface GeneratedChunk {
   segmentId: string;

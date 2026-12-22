@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Download, Headphones, Library, SlidersHorizontal, UserRound } from "lucide-react";
+import { Download, Headphones, Library, Music2, SlidersHorizontal, UserRound } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wordmark";
@@ -11,16 +11,21 @@ import { InstallButton } from "@/components/pwa";
 import { ConnectionNotice } from "@/components/connection-notice";
 import { NarrationProvider } from "@/hooks/use-narration";
 import { AudioPlayer } from "@/components/workspace/audio-player";
+import { MusicBar } from "@/components/music/music-player";
+import { MusicProvider } from "@/hooks/use-music";
+import { useMusicStore } from "@/lib/music/store";
 import { useAppStore } from "@/lib/store/app-store";
 import { useMounted } from "@/hooks/use-mounted";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/app/workspace", label: "Listen", icon: Headphones },
-  { href: "/app", label: "Library", exact: true, icon: Library },
-  { href: "/app/voices", label: "Voices", icon: UserRound },
-  { href: "/app/downloads", label: "Downloads", icon: Download },
-  { href: "/app/settings", label: "Settings", icon: SlidersHorizontal },
+  { href: "/app/workspace", label: "Listen", icon: Headphones, phone: true },
+  { href: "/app", label: "Library", exact: true, icon: Library, phone: true },
+  { href: "/app/music", label: "Music", icon: Music2, phone: true },
+  { href: "/app/voices", label: "Voices", icon: UserRound, phone: true },
+  // Phones reach Downloads from the Library page, keeping the tab bar to five.
+  { href: "/app/downloads", label: "Downloads", icon: Download, phone: false },
+  { href: "/app/settings", label: "Settings", icon: SlidersHorizontal, phone: true },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -28,6 +33,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // Gate on mount: the saved document only exists in the browser, not on the server render.
   const mounted = useMounted();
   const hasDocument = useAppStore((s) => Boolean(s.document)) && mounted;
+  const hasMusic = useMusicStore((s) => s.queue.length > 0) && mounted;
+  const hasPlayer = hasDocument || hasMusic;
 
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -70,12 +77,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </header>
 
       <NarrationProvider>
+        <MusicProvider>
         <main
           className={cn(
             "mx-auto w-full max-w-[1320px] animate-rise px-4 py-8 sm:px-8 sm:py-12",
             // Room for the docked player so it never covers the end of the page.
             // Phones: room for the tab bar, plus the player when there is one.
-            hasDocument
+            hasPlayer
               ? "pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-[calc(9rem+env(safe-area-inset-bottom))]"
               : "pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12",
           )}
@@ -84,7 +92,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </main>
         {/* Persists across Listen, Library, Voices and Downloads, like a music app. */}
         <AudioPlayer />
+        <MusicBar />
         <ConnectionNotice />
+        </MusicProvider>
       </NarrationProvider>
 
       {/* Phones: app sections as a tab bar at the thumb, like a music app. */}
@@ -93,7 +103,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-plum pb-[env(safe-area-inset-bottom)] text-plum-foreground md:hidden"
       >
         <ul className="mx-auto grid h-[3.75rem] max-w-md grid-cols-5">
-          {NAV.map(({ href, label, exact, icon: Icon }) => {
+          {NAV.filter((item) => item.phone).map(({ href, label, exact, icon: Icon }) => {
             const active = isActive(href, exact);
             return (
               <li key={href}>

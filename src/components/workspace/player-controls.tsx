@@ -366,6 +366,7 @@ export function SleepTimerMenu({ className, align = "end" }: { className?: strin
 export function AmbientMenu({ className, align = "end" }: { className?: string; align?: "start" | "center" | "end" }) {
   const ambient = useAppStore((s) => s.prefs.ambient);
   const volume = useAppStore((s) => s.prefs.ambientVolume);
+  const ownTrack = useAppStore((s) => s.prefs.ownTrackName);
   const setPrefs = useAppStore((s) => s.setPrefs);
   const { state } = useNarration();
   const current = AMBIENT_SOUNDS.find((s) => s.id === ambient);
@@ -388,7 +389,8 @@ export function AmbientMenu({ className, align = "end" }: { className?: string; 
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} side="top" className="z-[60] w-[15rem]">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Play quietly underneath</DropdownMenuLabel>
-        {AMBIENT_SOUNDS.map((sound) => (
+        {/* "Your music" appears once a song has been chosen in Settings. */}
+        {AMBIENT_SOUNDS.filter((sound) => sound.id !== "own" || ownTrack).map((sound) => (
           <DropdownMenuCheckboxItem
             key={sound.id}
             checked={ambient === sound.id}
@@ -405,7 +407,9 @@ export function AmbientMenu({ className, align = "end" }: { className?: string; 
           >
             <span className="flex flex-col">
               <span>{sound.label}</span>
-              <span className="text-[11px] text-muted-foreground">{sound.hint}</span>
+              <span className="text-[11px] text-muted-foreground">
+                {sound.id === "own" && ownTrack ? ownTrack : sound.hint}
+              </span>
             </span>
           </DropdownMenuCheckboxItem>
         ))}

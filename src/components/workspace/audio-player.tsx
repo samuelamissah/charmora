@@ -8,6 +8,7 @@ import { DocumentCover } from "@/components/document-cover";
 import { useNarration } from "@/hooks/use-narration";
 import { useAppStore } from "@/lib/store/app-store";
 import { voiceLabel } from "@/lib/tts/voices";
+import { useMusicStore } from "@/lib/music/store";
 import { NowPlaying } from "./now-playing";
 import { ShareClipDialog } from "./share-clip-dialog";
 import { BedtimeOverlay } from "./bedtime-overlay";
@@ -44,6 +45,10 @@ export function AudioPlayer() {
   const settings = useAppStore((s) => s.settings);
   const setSettings = useAppStore((s) => s.setSettings);
   const cycleSpeed = useCycleSpeed();
+  const musicFocus = useMusicStore((s) => s.focus);
+  const hasMusic = useMusicStore((s) => s.queue.length > 0);
+  // The lock screen belongs to the music while it has the floor.
+  const ownsMediaSession = !(musicFocus === "music" && hasMusic);
   const overall = useOverallProgress();
   const [expanded, setExpanded] = React.useState(false);
   const [sharing, setSharing] = React.useState(false);
@@ -64,6 +69,9 @@ export function AudioPlayer() {
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable], [role=slider], button, [role=button], a")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Space controls the music instead while a song has the floor.
+      const music = useMusicStore.getState();
+      if (music.focus === "music" && music.queue.length) return;
       if (e.code === "Space") {
         e.preventDefault();
         if (isPlaying) pause();
@@ -83,21 +91,21 @@ export function AudioPlayer() {
 
   // Lock screen, notification and hardware media keys, where the browser supports it.
   React.useEffect(() => {
-    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !document) return;
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !document || !ownsMediaSession) return;
     navigator.mediaSession.metadata = new MediaMetadata({
       title: chapterTitle ?? title,
       artist: document.metadata.author || title,
       album: "Charmora",
     });
-  }, [document, chapterTitle, title]);
+  }, [document, chapterTitle, title, ownsMediaSession]);
 
   React.useEffect(() => {
-    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !ownsMediaSession) return;
     navigator.mediaSession.playbackState = isPlaying ? "playing" : state === "paused" ? "paused" : "none";
-  }, [isPlaying, state]);
+  }, [isPlaying, state, ownsMediaSession]);
 
   React.useEffect(() => {
-    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !ownsMediaSession) return;
     const session = navigator.mediaSession;
     const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
       ["play", () => play()],
@@ -124,13 +132,14 @@ export function AudioPlayer() {
         }
       }
     };
-  }, [play, pause, skipSeconds, previousChapter, nextChapter]);
+  }, [play, pause, skipSeconds, previousChapter, nextChapter, ownsMediaSession]);
 
   // Rendered into <body> so no transformed or overflow-clipped ancestor can
   // pull it out of its place at the bottom of the screen.
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => setMounted(true), []);
-  if (!mounted || !document) return null;
+  // While music has the floor, its own bar takes this place.
+  if (!mounted || !document || (musicFocus === "music" && hasMusic)) return null;
 
   return createPortal(
     <>
